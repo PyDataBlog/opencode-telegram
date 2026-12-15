@@ -7,7 +7,6 @@ updates:
       day: "monday"
       time: "06:00"
       timezone: "UTC"
-    open-pull-requests-limit: 5
     labels:
       - "dependencies"
       - "ci"
@@ -25,7 +24,6 @@ updates:
       day: "monday"
       time: "06:00"
       timezone: "UTC"
-    open-pull-requests-limit: 5
     labels:
       - "dependencies"
       - "bot"
@@ -43,7 +41,6 @@ updates:
       day: "monday"
       time: "06:00"
       timezone: "UTC"
-    open-pull-requests-limit: 5
     labels:
       - "dependencies"
       - "docs"
@@ -64,7 +61,6 @@ updates:
       day: "monday"
       time: "06:00"
       timezone: "UTC"
-    open-pull-requests-limit: 5
     labels:
       - "dependencies"
       - "docker"

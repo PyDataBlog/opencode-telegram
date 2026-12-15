@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+printf 'user = "opencode:%s"\n' "$(tr -d '\r\n' < /run/secrets/opencode_password)" \
+  | curl -fsS --max-time 3 -K - http://127.0.0.1:4096/api/info >/dev/null

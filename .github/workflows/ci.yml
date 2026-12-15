@@ -9,7 +9,6 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -25,19 +24,6 @@ jobs:
       - uses: amannn/action-semantic-pull-request@v6
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          types: |
-            feat
-            fix
-            docs
-            style
-            refactor
-            perf
-            test
-            build
-            ci
-            chore
-            revert
 
   changes:
     runs-on: ubuntu-24.04
@@ -73,15 +59,13 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.4.5"
-      - name: Install, typecheck & test bot
+      - name: Install, typecheck, test & validate config
         working-directory: bot
         run: |
           bun install --frozen-lockfile
           bun run typecheck
           bun test
-      - name: Validate server/config JSONC & invariants
-        working-directory: bot
-        run: bun run scripts/validate-config.ts
+          bun run scripts/validate-config.ts
 
   dockerfile-lint:
     runs-on: ubuntu-24.04
@@ -91,11 +75,7 @@ jobs:
           persist-credentials: false
       - uses: hadolint/hadolint-action@v3.5.0
         with:
-          dockerfile: bot/Dockerfile
-          config: .hadolint.yaml
-      - uses: hadolint/hadolint-action@v3.5.0
-        with:
-          dockerfile: server/Dockerfile
+          recursive: true
           config: .hadolint.yaml
 
   k8s-validate:
@@ -127,22 +107,13 @@ jobs:
               "$f"
           done
 
-          # Verify GatewayClass remains cluster-scoped and both HTTPRoutes pin sectionName
-          python3 -c '
-          import yaml, sys
-          for path in sys.argv[1:]:
-              docs = list(yaml.safe_load_all(open(path)))
-              for d in docs:
-                  if not d: continue
-                  if d.get("kind") == "GatewayClass":
-                      assert "namespace" not in d.get("metadata", {}), f"GatewayClass must not have namespace in {path}"
-                  if d.get("kind") == "HTTPRoute":
-                      for ref in d["spec"]["parentRefs"]:
-                          assert ref.get("sectionName") in ("http", "https"), f"HTTPRoute missing sectionName in {path}"
-          print("Gateway invariants OK")
-          ' "${{ runner.temp }}/rendered/gateway.yaml" "${{ runner.temp }}/rendered/local-nipio.yaml"
+          # Verify GatewayClass stays cluster-scoped and every HTTPRoute parentRef pins sectionName
+          for f in "${{ runner.temp }}/rendered/gateway.yaml" "${{ runner.temp }}/rendered/local-nipio.yaml"; do
+            test -z "$(yq 'select(.kind == "GatewayClass" and (.metadata | has("namespace")))' "$f")"
+            test -z "$(yq 'select(.kind == "HTTPRoute") | .spec.parentRefs[] | select(.sectionName != "http" and .sectionName != "https")' "$f")"
+          done
 
-          shellcheck scripts/*.sh
+          shellcheck scripts/*.sh server/scripts/*
       - uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: config
@@ -182,7 +153,6 @@ jobs:
         run: |
           user=$(docker image inspect opencode-telegram-bot:smoke --format '{{.Config.User}}')
           test "$user" = "65532:65532"
-          # Binary should fail cleanly on missing config rather than dynamic-linker/SIGILL errors
           out=$(docker run --rm --read-only --tmpfs /tmp opencode-telegram-bot:smoke 2>&1 || true)
           echo "$out"
           echo "$out" | grep -q "Missing required secret"
@@ -212,21 +182,13 @@ jobs:
         run: |
           docker run --rm --entrypoint /bin/bash opencode-telegram-server:smoke -euo pipefail -c '
             test "$(id -u)" = "10001"
-            opencode --version
-            python3 --version
-            uv --version
-            ruff --version
+            for cmd in opencode python3 uv ruff rustc cargo rustfmt git gh rg gcc ld.lld; do
+              "$cmd" --version | head -n 1
+            done
             go version
-            rustc --version
-            cargo --version
             cargo clippy --version
-            rustfmt --version
             helm version --short
-            git --version
-            gh --version
-            rg --version
-            gcc --version | head -n 1
-            ld.lld --version
+            test -x /usr/local/bin/opencode-healthcheck
           '
 
   docs-check:
@@ -262,18 +224,11 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - name: Enforce all upstream CI checks passed or were skipped
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
         run: |
-          for result in \
-            "${{ needs.pr-title.result }}" \
-            "${{ needs.bot-check.result }}" \
-            "${{ needs.dockerfile-lint.result }}" \
-            "${{ needs.k8s-validate.result }}" \
-            "${{ needs.secret-scan.result }}" \
-            "${{ needs.docs-check.result }}" \
-            "${{ needs.smoke-bot.result }}" \
-            "${{ needs.smoke-server.result }}"; do
-            if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
-              echo "CI gate failed: job result was $result"
-              exit 1
-            fi
-          done
+          failed=$(jq -r 'to_entries[] | select(.value.result | IN("success", "skipped") | not) | "CI gate failed: \(.key) (\(.value.result))"' <<< "$NEEDS_JSON")
+          if [ -n "$failed" ]; then
+            echo "$failed" >&2
+            exit 1
+          fi

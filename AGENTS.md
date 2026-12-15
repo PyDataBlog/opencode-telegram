@@ -7,7 +7,7 @@ Generic, self-hosted OpenCode V2 remote coding server controlled via Telegram on
 - `server/` — Multi-stage `debian:bookworm-slim` container for `opencode serve` (glibc `opencode`, `tini`, `lld`, Python `uv`/`ruff`, Go, Rust, Helm, `git`, `gh`) + managed & global OpenCode V2 configs (`server/config/`).
 - `bot/` — Bun + TypeScript (`grammY`, `@opencode/client`, `bun:sqlite`) compiled into a standalone binary on `gcr.io/distroless/cc-debian13:nonroot` (UID `65532`).
 - `k8s/` — Kustomize manifests for 2 separate single-replica Deployments (`opencode-server` + `telegram-bot`), `RWO` PVCs, `NetworkPolicy`, ConfigMaps, and `secrets.example.yaml`.
-- `.github/workflows/` — `ci.yml` (lint, typecheck, test, K8s validation, secret scan, image smoke tests, `ci-gate`) and `release.yml` (Release Please chained directly to private GHCR Buildx publish).
+- `.github/workflows/` — `ci.yml` (lint, typecheck, test, K8s validation, secret scan, image smoke tests, `ci-gate`) and `release.yml` (Release Please chained directly to GHCR Buildx publish).
 - `.opencode/agents/` — 4 read-only review subagents encoding this project's domain invariants.
 
 ## Non-Negotiable Architecture Invariants
@@ -27,7 +27,7 @@ Generic, self-hosted OpenCode V2 remote coding server controlled via Telegram on
 - **`telegram-bot` stays distroless:** Debian 13 Bun builder (`oven/bun:*-debian`) matched to `gcr.io/distroless/cc-debian13:nonroot` (UID `65532`), `readOnlyRootFilesystem: true`, `/tmp` `emptyDir`, `httpGet` probes on `:8080/healthz` & `/readyz`.
 - **`opencode-server` stays multi-stage `debian:bookworm-slim` (glibc):** UID `10001`, `tini` PID 1, `lld`, `RUSTUP_HOME=/opt/rustup` + `/opt/cargo/bin` on `PATH` while runtime `CARGO_HOME=/cache/cargo` (avoids PVC shadowing), per-worktree `CARGO_TARGET_DIR`, `CARGO_BUILD_JOBS=4`, `UV_LINK_MODE=copy`, `git gc.auto 0`, disk-backed `/tmp` `emptyDir` (exec enabled).
 - **PVC ownership:** `local-path` / `microk8s-hostpath` skip kubelet `fsGroup` chown; both Deployments keep a root-mismatch `initContainer` (`CHOWN`/`FOWNER` only) targeting `10001:10001` (`opencode-server`) and `65532:65532` (`telegram-bot`).
-- **Secrets & probes:** Mount K8s Secrets with `defaultMode: 0440` (no trailing newline); probe `:4096/api/info` via `curl -K -` reading `/run/secrets/opencode_password` (never `opencode api`, never password in argv); `automountServiceAccountToken: false`; wire `imagePullSecrets: [{ name: ghcr-pull-secret }]` for private GHCR.
+- **Secrets & probes:** Mount K8s Secrets with `defaultMode: 0440` (no trailing newline); probe `:4096/api/info` via `curl -K -` reading `/run/secrets/opencode_password` (never `opencode api`, never password in argv); `automountServiceAccountToken: false`; GHCR images are public (no mandatory `imagePullSecrets`).
 
 ### 3. Telegram UX, Concurrency & Security (`bot/src/`, `server/config/`)
 - **Rate limiting:** Never edit on a naive 1–2s timer. Use the centralized per-supergroup token bucket (`<= 16 req/min`) with P0 (approvals/finals/control) and P1 (droppable coalesced drafts at `max(4s, activeTopics * 4.5s)`) lanes. Never `await` Telegram calls inside `client.event.subscribe()`.

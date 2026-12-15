@@ -2,12 +2,24 @@
 .env
 .env.*
 !.env.example
+k8s/**/secret.yaml
 k8s/**/secrets.yaml
+k8s/**/*-secret.yaml
+k8s/**/*-secrets.yaml
 k8s/**/secrets-*.yaml
+k8s/**/*-tls.yaml
+k8s/**/tls-secret*.yaml
 !k8s/**/secrets.example.yaml
 *kubeconfig*
 *.pem
 *.key
+*.crt
+*.cer
+*.csr
+*.srl
+*.p12
+*.pfx
+certs/
 
 # Databases & local runtime state
 *.db
@@ -18,5 +30,7 @@ k8s/**/secrets-*.yaml
 # Dependencies & build artifacts
 node_modules/
 bot/dist/
+docs/.vitepress/dist/
+docs/.vitepress/cache/
 coverage/
 .DS_Store

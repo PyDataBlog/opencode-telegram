@@ -90,6 +90,7 @@ spec:
               cpu: "8"
               memory: 24Gi
           securityContext:
+            readOnlyRootFilesystem: true
             allowPrivilegeEscalation: false
             capabilities:
               drop:
@@ -143,6 +144,8 @@ spec:
               mountPath: /workspaces
             - name: cache
               mountPath: /cache
+            - name: home
+              mountPath: /home/opencode
             - name: tmp
               mountPath: /tmp
       volumes:
@@ -165,6 +168,9 @@ spec:
         - name: cache
           persistentVolumeClaim:
             claimName: opencode-toolchain-cache
+        - name: home
+          emptyDir:
+            sizeLimit: 256Mi
         - name: tmp
           emptyDir:
             sizeLimit: 8Gi

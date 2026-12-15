@@ -12,7 +12,7 @@ export interface BotConfig {
   readonly healthPort: number;
   readonly permissionTtlMs: number;
   readonly allowedGithubOwners: readonly string[];
-  readonly logLevel: "debug" | "info" | "warn" | "error";
+  readonly debug: boolean;
 }
 
 function readSecretOrEnv(envName: string, fileEnvName: string): string {
@@ -61,11 +61,10 @@ export function loadConfig(): BotConfig {
     process.env.WORKTREES_ROOT ?? `${workspacesRoot}/.worktrees`
   ).replace(/\/+$/, "");
 
-  const ownersRaw = process.env.ALLOWED_GITHUB_OWNERS ?? "";
-  const allowedGithubOwners = ownersRaw
+  const allowedGithubOwners = (process.env.ALLOWED_GITHUB_OWNERS ?? "")
     .split(",")
     .map((s) => s.trim().toLowerCase())
-    .filter((s) => s.length > 0);
+    .filter(Boolean);
 
   const healthPort = Number(process.env.HEALTH_PORT ?? "8080");
   if (!Number.isInteger(healthPort) || healthPort < 1 || healthPort > 65535) {
@@ -78,15 +77,6 @@ export function loadConfig(): BotConfig {
   if (!Number.isFinite(permissionTtlMinutes) || permissionTtlMinutes <= 0) {
     throw new Error("PERMISSION_TTL_MINUTES must be a positive number");
   }
-
-  const rawLogLevel = (process.env.LOG_LEVEL ?? "info").toLowerCase();
-  const logLevel =
-    rawLogLevel === "debug" ||
-    rawLogLevel === "info" ||
-    rawLogLevel === "warn" ||
-    rawLogLevel === "error"
-      ? rawLogLevel
-      : "info";
 
   return {
     telegramBotToken,
@@ -102,6 +92,6 @@ export function loadConfig(): BotConfig {
     healthPort,
     permissionTtlMs: Math.round(permissionTtlMinutes * 60_000),
     allowedGithubOwners,
-    logLevel,
+    debug: (process.env.LOG_LEVEL ?? "").toLowerCase() === "debug",
   };
 }

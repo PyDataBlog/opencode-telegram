@@ -8,10 +8,10 @@ hero:
   actions:
     - theme: brand
       text: Get Started
-      link: /getting-started/prerequisites
+      link: /getting-started
     - theme: alt
       text: Architecture
-      link: /architecture/overview
+      link: /architecture
     - theme: alt
       text: View on GitHub
       link: https://github.com/PyDataBlog/opencode-telegram

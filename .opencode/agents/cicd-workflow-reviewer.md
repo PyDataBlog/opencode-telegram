@@ -15,7 +15,7 @@ Review changes read-only and flag any violation of these invariants:
 
 1. **Pinning:** Every Docker `FROM`, K8s image, and GitHub Action uses an explicit version tag (never `:latest`) so Dependabot can bump them weekly; every downloaded binary verifies SHA256.
 2. **Release Please & private repo:** `.github/workflows/release.yml` chains GHCR Buildx publish jobs directly on `needs.release-please.outputs.release_created == 'true'` (no extra PAT). `contents: write` and `pull-requests: write` are scoped strictly to the `release-please` job. Trivy outputs use workflow artifacts (private-repo safe), not GHAS-only SARIF uploads.
-3. **CI gates:** `.github/workflows/ci.yml` keeps `pr-title`, `bot-check`, `dockerfile-lint`, `k8s-validate` (`kubeconform -strict` + `trivy config`), `config-validate`, `secret-scan` (`gitleaks`), path-filtered container smoke tests, and `ci-gate`.
+3. **CI gates:** `.github/workflows/ci.yml` keeps `pr-title`, `bot-check`, `dockerfile-lint`, `k8s-validate` (`kubeconform -strict` + `trivy config`), `config-validate`, `secret-scan` (`gitleaks`), path-filtered `docs-check` and container smoke tests, and `ci-gate`. `.github/workflows/docs.yml` scopes `pages: write` and `id-token: write` strictly to `deploy`.
 4. **Runner hygiene:** `opencode-server` jobs reclaim runner disk before Buildx, target `linux/amd64` natively, and use GHCR `:buildcache` (`type=registry,mode=max`).
 5. **Dependencies, secrets & commits:** `.github/dependabot.yml` keeps weekly grouped checks across `github-actions`, `bun`, and `docker` (`/bot`, `/server`, `/k8s`) with Conventional Commit prefixes; Conventional Commits enforced; `.gitignore` blocks `.env`, real `secrets*.yaml`, kubeconfigs, and `*.db*` files.
 

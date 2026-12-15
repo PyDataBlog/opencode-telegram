@@ -4,10 +4,10 @@
 
 Release Please tags releases and publishes multi-stage images to GHCR (`ghcr.io/pydatablog/opencode-telegram-server` and `ghcr.io/pydatablog/opencode-telegram-bot`).
 
-Update the pinned tags in `k8s/kustomization.yaml`:
+Update the pinned tags in `k8s/base/kustomization.yaml` (overlays inherit base image tags automatically):
 
 ```bash
-cd k8s
+cd k8s/base
 kustomize edit set image ghcr.io/pydatablog/opencode-telegram-bot=ghcr.io/pydatablog/opencode-telegram-bot:<TAG>
 kustomize edit set image ghcr.io/pydatablog/opencode-telegram-server=ghcr.io/pydatablog/opencode-telegram-server:<TAG>
 kubectl apply -k .

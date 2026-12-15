@@ -1,0 +1,37 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: opencode-gateway
+  namespace: opencode
+  labels:
+    app.kubernetes.io/name: opencode-gateway
+    app.kubernetes.io/part-of: opencode-telegram
+spec:
+  gatewayClassName: opencode-eg
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: opencode.example.com
+      allowedRoutes:
+        namespaces:
+          from: Same
+        kinds:
+          - group: gateway.networking.k8s.io
+            kind: HTTPRoute
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: opencode.example.com
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - group: ""
+            kind: Secret
+            name: opencode-gateway-tls
+      allowedRoutes:
+        namespaces:
+          from: Same
+        kinds:
+          - group: gateway.networking.k8s.io
+            kind: HTTPRoute

@@ -1,0 +1,22 @@
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: opencode-local-proxy
+  namespace: opencode
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        # Cluster policy ensures multi-node k3s/k3d setups don't drop traffic
+        # on nodes without a local Envoy proxy pod.
+        externalTrafficPolicy: Cluster
+      envoyDeployment:
+        container:
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi

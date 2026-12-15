@@ -1,0 +1,69 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Local k3s / k3d + nip.io development overlay.
+# Do NOT expose <LAN_IP>.nip.io on untrusted networks or <PUBLIC_IP>.nip.io on the internet.
+resources:
+  - ../gateway
+  - envoyproxy.yaml
+
+patches:
+  # Set local nip.io hostname and attach local EnvoyProxy infrastructure parameters
+  - target:
+      group: gateway.networking.k8s.io
+      version: v1
+      kind: Gateway
+      name: opencode-gateway
+    patch: |
+      - op: replace
+        path: /spec/listeners/0/hostname
+        value: opencode.127.0.0.1.nip.io
+      - op: replace
+        path: /spec/listeners/1/hostname
+        value: opencode.127.0.0.1.nip.io
+      - op: add
+        path: /spec/infrastructure
+        value:
+          parametersRef:
+            group: gateway.envoyproxy.io
+            kind: EnvoyProxy
+            name: opencode-local-proxy
+
+  - target:
+      group: gateway.networking.k8s.io
+      version: v1
+      kind: HTTPRoute
+      name: opencode-http-redirect
+    patch: |
+      - op: replace
+        path: /spec/hostnames/0
+        value: opencode.127.0.0.1.nip.io
+
+  # Set local hostname and strip Strict-Transport-Security (HSTS breaks local self-signed TLS testing)
+  - target:
+      group: gateway.networking.k8s.io
+      version: v1
+      kind: HTTPRoute
+      name: opencode-https
+    patch: |
+      - op: replace
+        path: /spec/hostnames/0
+        value: opencode.127.0.0.1.nip.io
+      - op: remove
+        path: /spec/rules/0/filters/0/responseHeaderModifier/set/4
+      - op: remove
+        path: /spec/rules/1/filters/0/responseHeaderModifier/set/4
+
+  # Lighter resource requests so opencode-server fits comfortably on a local laptop VM / k3d node
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: opencode-server
+    patch: |
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 250m
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: 512Mi

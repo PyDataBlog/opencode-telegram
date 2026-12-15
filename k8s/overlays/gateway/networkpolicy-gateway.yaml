@@ -1,0 +1,29 @@
+# Additive ingress-only NetworkPolicy opening opencode-server:4096 strictly to
+# the Envoy Gateway data-plane proxy pods owned by opencode/opencode-gateway.
+# Base opencode-server-netpol egress restrictions remain untouched.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: opencode-server-gateway-netpol
+  namespace: opencode
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: opencode-server
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: envoy-gateway-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/component: proxy
+              app.kubernetes.io/managed-by: envoy-gateway
+              app.kubernetes.io/name: envoy
+              gateway.envoyproxy.io/owning-gateway-namespace: opencode
+              gateway.envoyproxy.io/owning-gateway-name: opencode-gateway
+      ports:
+        - protocol: TCP
+          port: 4096

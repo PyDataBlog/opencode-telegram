@@ -104,14 +104,49 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Render Kustomize & validate with kubeconform
+      - name: Render Kustomize targets, validate with kubeconform & lint scripts
         run: |
-          curl -fsSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar -xz -C /usr/local/bin kubeconform
-          kubectl kustomize k8s/ | kubeconform -strict -summary
+          KUBECONFORM_VERSION="v0.8.0"
+          KUBECONFORM_SHA256="9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883"
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" -o "${{ runner.temp }}/kubeconform.tar.gz"
+          echo "${KUBECONFORM_SHA256}  ${{ runner.temp }}/kubeconform.tar.gz" | sha256sum -c -
+          tar -xzf "${{ runner.temp }}/kubeconform.tar.gz" -C /usr/local/bin kubeconform
+
+          mkdir -p "${{ runner.temp }}/rendered"
+          kubectl kustomize k8s/base > "${{ runner.temp }}/rendered/base.yaml"
+          kubectl kustomize k8s/overlays/gateway > "${{ runner.temp }}/rendered/gateway.yaml"
+          kubectl kustomize k8s/overlays/local-nipio > "${{ runner.temp }}/rendered/local-nipio.yaml"
+
+          CRDS_CATALOG_SHA="c8d113b36f975e6aa942b34a80a2074d242dea08"
+          for f in "${{ runner.temp }}"/rendered/*.yaml; do
+            echo "Validating $f"
+            kubeconform -strict -summary \
+              -kubernetes-version 1.32.0 \
+              -schema-location default \
+              -schema-location "https://raw.githubusercontent.com/datreeio/CRDs-catalog/${CRDS_CATALOG_SHA}/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json" \
+              "$f"
+          done
+
+          # Verify GatewayClass remains cluster-scoped and both HTTPRoutes pin sectionName
+          python3 -c '
+          import yaml, sys
+          for path in sys.argv[1:]:
+              docs = list(yaml.safe_load_all(open(path)))
+              for d in docs:
+                  if not d: continue
+                  if d.get("kind") == "GatewayClass":
+                      assert "namespace" not in d.get("metadata", {}), f"GatewayClass must not have namespace in {path}"
+                  if d.get("kind") == "HTTPRoute":
+                      for ref in d["spec"]["parentRefs"]:
+                          assert ref.get("sectionName") in ("http", "https"), f"HTTPRoute missing sectionName in {path}"
+          print("Gateway invariants OK")
+          ' "${{ runner.temp }}/rendered/gateway.yaml" "${{ runner.temp }}/rendered/local-nipio.yaml"
+
+          shellcheck scripts/*.sh
       - uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: config
-          scan-ref: k8s/
+          scan-ref: ${{ runner.temp }}/rendered
           severity: HIGH,CRITICAL
           exit-code: "1"
 

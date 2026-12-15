@@ -1,0 +1,75 @@
+# Enforce TLS 1.3 and Slowloris protection without setting streamIdleTimeout
+# (setting ClientTrafficPolicy.timeout.http.streamIdleTimeout would override
+# HTTPRoute `request: "0s"` idle protection on SSE and WebSocket routes).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: ClientTrafficPolicy
+metadata:
+  name: opencode-client-traffic
+  namespace: opencode
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: opencode-gateway
+  tls:
+    minVersion: "1.3"
+  timeout:
+    http:
+      requestReceivedTimeout: 15s
+  connection:
+    connectionLimit:
+      value: 100
+---
+# Protect single-replica opencode-server from Basic Auth brute-forcing and connection starvation.
+# Do NOT enable requestBuffer or response compression on this route (breaks SSE/WebSockets).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: opencode-backend-traffic
+  namespace: opencode
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: opencode-https
+  rateLimit:
+    type: Local
+    local:
+      rules:
+        - clientSelectors:
+            - sourceCIDR:
+                type: Distinct
+                value: 0.0.0.0/0
+          limit:
+            requests: 120
+            unit: Minute
+  circuitBreaker:
+    maxConnections: 64
+    maxPendingRequests: 64
+    maxParallelRequests: 64
+---
+# Default-deny public exposure: restrict Gateway access to private/loopback/Tailscale CIDRs.
+# Never expose Basic Auth alone to 0.0.0.0/0; for public access, narrow clientCIDRs to your
+# operator IP or layer OIDC / extAuth (Authentik, Authelia, Keycloak, oauth2-proxy).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: opencode-security
+  namespace: opencode
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: opencode-https
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: allow-private-and-tailscale
+        action: Allow
+        principal:
+          clientCIDRs:
+            - 127.0.0.0/8
+            - 10.0.0.0/8
+            - 100.64.0.0/10
+            - 172.16.0.0/12
+            - 192.168.0.0/16

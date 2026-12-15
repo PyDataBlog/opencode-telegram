@@ -37,7 +37,7 @@ Generic, self-hosted OpenCode V2 remote coding server controlled via Telegram on
 
 ### 4. Git, Pinning & CI/CD (`.github/`, `release-please-config.json`)
 - **Conventional Commits:** `<type>: <summary>`, lowercase imperative, no trailing period, `<= 72` chars. Squash PR titles follow the same format (Release Please derives versions & changelogs from them).
-- **Pinning:** Use explicit version tags on Docker base images and K8s manifests (never `:latest`) so Dependabot can keep them updated weekly; pin GitHub Actions by 40-char commit SHA.
+- **Pinning:** Use explicit version tags on Docker base images, K8s manifests, and GitHub Actions (never `:latest`) so Dependabot can keep them updated weekly.
 - **Release Please:** Chained inside `.github/workflows/release.yml` (`needs.release-please.outputs.release_created == 'true'` -> GHCR publish) so `GITHUB_TOKEN` works without an extra PAT. Scope `contents: write` / `pull-requests: write` to the `release-please` job only.
 - **Secrets:** Never commit `.env`, real `secrets.yaml`, kubeconfigs, PATs, or `*.db` files—commit `*.example` templates only.
 

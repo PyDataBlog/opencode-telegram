@@ -56,3 +56,6 @@ updates:
       docker-images:
         patterns:
           - "*"
+    ignore:
+      - dependency-name: "ghcr.io/pydatablog/opencode-telegram-server"
+      - dependency-name: "ghcr.io/pydatablog/opencode-telegram-bot"

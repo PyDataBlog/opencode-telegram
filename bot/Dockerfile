@@ -11,25 +11,13 @@ RUN --mount=type=cache,target=/root/.bun/install/cache \
 COPY tsconfig.json ./
 COPY src/ ./src/
 
-RUN bunx tsc --noEmit \
-    && mkdir -p /out \
-    && bun build src/index.ts \
-      --compile \
-      --minify \
-      --sourcemap \
-      --target=bun-linux-x64 \
-      --outfile=/out/telegram-bot
+RUN bun run typecheck && bun run build
 
 # Shell-less distroless runtime (UID 65532:nonroot)
 FROM gcr.io/distroless/cc-debian13:nonroot AS runtime
 WORKDIR /app
 
-COPY --from=builder --chown=65532:65532 /out/telegram-bot /app/telegram-bot
-
-ENV NODE_ENV=production \
-    TMPDIR=/tmp \
-    BOT_DB_PATH=/data/bot/bot.db \
-    HEALTH_PORT=8080
+COPY --from=builder /build/dist/telegram-bot /app/telegram-bot
 
 EXPOSE 8080
 USER 65532:65532

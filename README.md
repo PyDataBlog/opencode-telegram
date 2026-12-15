@@ -48,12 +48,6 @@ Copy `k8s/secrets.example.yaml` to an out-of-band file (never commit it) and cre
 ```bash
 kubectl apply -f k8s/namespace.yaml
 
-# Private GHCR pull secret (PAT with read:packages only)
-kubectl -n opencode create secret docker-registry ghcr-pull-secret \
-  --docker-server=ghcr.io \
-  --docker-username=PyDataBlog \
-  --docker-password='<GHCR_READ_PAT>'
-
 # Server & bot secrets (use printf '%s' so no trailing newline enters headers)
 kubectl -n opencode create secret generic opencode-server-secrets \
   --from-literal=opencode_password="$(openssl rand -base64 32 | tr -d '\r\n')" \

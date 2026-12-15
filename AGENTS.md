@@ -6,7 +6,8 @@ Generic, self-hosted OpenCode V2 remote coding server controlled via Telegram on
 
 - `server/` — Multi-stage `debian:bookworm-slim` container for `opencode serve` (glibc `opencode`, `tini`, `lld`, Python `uv`/`ruff`, Go, Rust, Helm, `git`, `gh`) + managed & global OpenCode V2 configs (`server/config/`).
 - `bot/` — Bun + TypeScript (`grammY`, `@opencode/client`, `bun:sqlite`) compiled into a standalone binary on `gcr.io/distroless/cc-debian13:nonroot` (UID `65532`).
-- `k8s/` — Kustomize manifests for 2 separate single-replica Deployments (`opencode-server` + `telegram-bot`), `RWO` PVCs, `NetworkPolicy`, ConfigMaps, and `secrets.example.yaml`.
+- `k8s/` — Kustomize base (`k8s/base/`) for 2 separate single-replica Deployments (`opencode-server` + `telegram-bot`), `RWO` PVCs, `NetworkPolicy`, ConfigMaps, and `secrets.example.yaml`, plus opt-in Gateway API overlays (`k8s/overlays/gateway/`, `k8s/overlays/local-nipio/`).
+- `scripts/` — Local developer helpers (e.g. `scripts/dev-gateway.sh` for Envoy Gateway + `nip.io` bootstrap/smoke tests).
 - `docs/` — VitePress documentation site (`docs/package.json`) deployed to GitHub Pages via `.github/workflows/docs.yml`.
 - `.github/workflows/` — `ci.yml` (lint, typecheck, test, K8s validation, secret scan, docs build, image smoke tests, `ci-gate`), `release.yml` (Release Please chained directly to GHCR Buildx publish), and `docs.yml` (GitHub Pages deploy).
 - `.opencode/agents/` — 4 read-only review subagents encoding this project's domain invariants.
@@ -55,5 +56,8 @@ Before merging changes touching these domains, run the matching read-only review
 ```bash
 cd bot && bun run typecheck && bun test
 bun run bot/scripts/validate-config.ts
-kustomize build k8s/ >/dev/null
+kubectl kustomize k8s/base >/dev/null
+kubectl kustomize k8s/overlays/gateway >/dev/null
+kubectl kustomize k8s/overlays/local-nipio >/dev/null
+cd docs && npm ci && npm run build
 ```

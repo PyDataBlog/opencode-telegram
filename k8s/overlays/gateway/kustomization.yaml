@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Intentionally omit top-level `namespace:` here so cluster-scoped GatewayClass
+# is never stamped with a namespace. All namespaced overlay resources explicitly
+# specify `metadata.namespace: opencode`.
+resources:
+  - ../../base
+  - gatewayclass.yaml
+  - gateway.yaml
+  - httproute.yaml
+  - policies.yaml
+  - networkpolicy-gateway.yaml

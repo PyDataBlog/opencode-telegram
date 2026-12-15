@@ -16,6 +16,7 @@ export default defineConfig({
     nav: [
       { text: "Getting Started", link: "/getting-started/prerequisites" },
       { text: "Architecture", link: "/architecture/overview" },
+      { text: "Ingress", link: "/ingress/overview" },
       { text: "Operations", link: "/operations/telegram-commands" },
       {
         text: "Changelog",
@@ -39,6 +40,16 @@ export default defineConfig({
           { text: "Topology & Storage", link: "/architecture/overview" },
           { text: "Worktrees & Sessions", link: "/architecture/worktrees" },
           { text: "Security Boundaries", link: "/architecture/security" },
+        ],
+      },
+      {
+        text: "Ingress & Gateway API",
+        items: [
+          { text: "Overview & Threat Model", link: "/ingress/overview" },
+          { text: "Envoy Gateway Setup", link: "/ingress/envoy-gateway" },
+          { text: "Production TLS & Hardening", link: "/ingress/tls-production" },
+          { text: "Local k3s / k3d + nip.io", link: "/ingress/local-nip-io" },
+          { text: "SSE & WebSocket Streaming", link: "/ingress/streaming-notes" },
         ],
       },
       {

@@ -13,7 +13,10 @@ bun run scripts/validate-config.ts
 ## Kubernetes Manifest Validation
 
 ```bash
-kubectl kustomize k8s/ >/dev/null
+kubectl kustomize k8s/base >/dev/null
+kubectl kustomize k8s/overlays/gateway >/dev/null
+kubectl kustomize k8s/overlays/local-nipio >/dev/null
+shellcheck scripts/*.sh
 ```
 
 ## Documentation Dev Server

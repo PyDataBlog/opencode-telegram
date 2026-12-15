@@ -21,6 +21,7 @@ Self-hosted **OpenCode V2** remote coding server controlled via **Telegram Forum
 | Secrets & Deploy | [docs/getting-started/deploy.md](docs/getting-started/deploy.md) |
 | Copilot OAuth & Laptop Access | [docs/getting-started/copilot-auth.md](docs/getting-started/copilot-auth.md) |
 | Architecture & Security | [docs/architecture/overview.md](docs/architecture/overview.md) · [docs/architecture/security.md](docs/architecture/security.md) |
+| Optional Ingress (Gateway API) | [docs/ingress/overview.md](docs/ingress/overview.md) · [docs/ingress/local-nip-io.md](docs/ingress/local-nip-io.md) |
 | Telegram Commands & Ops | [docs/operations/telegram-commands.md](docs/operations/telegram-commands.md) · [docs/operations/troubleshooting.md](docs/operations/troubleshooting.md) |
 | Local Development & CI | [docs/contributing/development.md](docs/contributing/development.md) · [docs/contributing/ci-release.md](docs/contributing/ci-release.md) |
 
@@ -29,7 +30,9 @@ Self-hosted **OpenCode V2** remote coding server controlled via **Telegram Forum
 ```bash
 cd bot && bun install --frozen-lockfile && bun run typecheck && bun test
 bun run bot/scripts/validate-config.ts
-kubectl kustomize k8s/ >/dev/null
+kubectl kustomize k8s/base >/dev/null
+kubectl kustomize k8s/overlays/gateway >/dev/null
+kubectl kustomize k8s/overlays/local-nipio >/dev/null
 cd docs && npm ci && npm run build
 ```
 

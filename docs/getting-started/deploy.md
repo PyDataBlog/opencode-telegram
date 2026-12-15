@@ -6,7 +6,7 @@
 ## 1. Create Namespace & Secrets
 
 ```bash
-kubectl apply -f k8s/namespace.yaml
+kubectl apply -f k8s/base/namespace.yaml
 
 OPENCODE_PASSWORD="$(openssl rand -base64 32 | tr -d '\r\n')"
 
@@ -26,7 +26,7 @@ Use a **fine-grained GitHub PAT** scoped strictly to selected repositories with 
 ## 2. Apply Kustomize Manifests
 
 ```bash
-kubectl apply -k k8s/
+kubectl apply -k k8s/base
 kubectl -n opencode rollout status deploy/opencode-server deploy/telegram-bot
 ```
 

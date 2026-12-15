@@ -131,7 +131,7 @@ jobs:
           {
             echo "### Published telegram-bot"
             echo '```sh'
-            echo "cd k8s && kustomize edit set image ghcr.io/pydatablog/opencode-telegram-bot=ghcr.io/pydatablog/opencode-telegram-bot:${tag}"
+            echo "cd k8s/base && kustomize edit set image ghcr.io/pydatablog/opencode-telegram-bot=ghcr.io/pydatablog/opencode-telegram-bot:${tag}"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -211,6 +211,6 @@ jobs:
           {
             echo "### Published opencode-server"
             echo '```sh'
-            echo "cd k8s && kustomize edit set image ghcr.io/pydatablog/opencode-telegram-server=ghcr.io/pydatablog/opencode-telegram-server:${tag}"
+            echo "cd k8s/base && kustomize edit set image ghcr.io/pydatablog/opencode-telegram-server=ghcr.io/pydatablog/opencode-telegram-server:${tag}"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

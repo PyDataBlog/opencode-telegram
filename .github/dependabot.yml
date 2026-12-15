@@ -58,7 +58,7 @@ updates:
     directories:
       - "/bot"
       - "/server"
-      - "/k8s"
+      - "/k8s/base"
     schedule:
       interval: "weekly"
       day: "monday"
@@ -75,5 +75,5 @@ updates:
         patterns:
           - "*"
     ignore:
-      - dependency-name: "ghcr.io/pydatablog/opencode-telegram-server"
-      - dependency-name: "ghcr.io/pydatablog/opencode-telegram-bot"
+      - dependency-name: "pydatablog/opencode-telegram-*"
+      - dependency-name: "ghcr.io/pydatablog/opencode-telegram-*"

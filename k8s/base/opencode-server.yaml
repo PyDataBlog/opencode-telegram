@@ -38,14 +38,9 @@ spec:
             - -c
             - |
               for d in /data/opencode /workspaces /cache; do
-                if [ "$(stat -c '%u:%g' "$d")" != "10001:10001" ]; then
-                  chown -R 10001:10001 "$d"
-                fi
+                [ "$(stat -c '%u:%g' "$d")" = "10001:10001" ] || chown -R 10001:10001 "$d"
               done
-              mkdir -p /data/opencode/share /data/opencode/state /data/opencode/helm/config /data/opencode/helm/data \
-                       /cache/cargo /cache/go/pkg/mod /cache/go/build /cache/uv /cache/helm/cache /cache/xdg \
-                       /workspaces/.worktrees
-              chown -R 10001:10001 /data/opencode /cache /workspaces/.worktrees
+              [ -d /workspaces/.worktrees ] || { mkdir -p /workspaces/.worktrees && chown 10001:10001 /workspaces/.worktrees; }
           securityContext:
             runAsNonRoot: false
             runAsUser: 0
@@ -67,7 +62,6 @@ spec:
       containers:
         - name: opencode-server
           image: ghcr.io/pydatablog/opencode-telegram-server:v0.1.0
-          imagePullPolicy: IfNotPresent
           ports:
             - name: http
               containerPort: 4096
@@ -78,8 +72,6 @@ spec:
                 secretKeyRef:
                   name: opencode-server-secrets
                   key: opencode_password
-            - name: OPENCODE_LOG_LEVEL
-              value: INFO
           resources:
             requests:
               cpu: "2"
@@ -95,34 +87,19 @@ spec:
                 - ALL
           startupProbe:
             exec:
-              command:
-                - /bin/sh
-                - -ec
-                - |
-                  printf 'user = "opencode:%s"\n' "$(tr -d '\r\n' < /run/secrets/opencode_password)" | \
-                    curl -fsS --max-time 3 -K - http://127.0.0.1:4096/api/info >/dev/null
+              command: ["/usr/local/bin/opencode-healthcheck"]
             periodSeconds: 5
             timeoutSeconds: 5
             failureThreshold: 24
           readinessProbe:
             exec:
-              command:
-                - /bin/sh
-                - -ec
-                - |
-                  printf 'user = "opencode:%s"\n' "$(tr -d '\r\n' < /run/secrets/opencode_password)" | \
-                    curl -fsS --max-time 3 -K - http://127.0.0.1:4096/api/info >/dev/null
+              command: ["/usr/local/bin/opencode-healthcheck"]
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3
           livenessProbe:
             exec:
-              command:
-                - /bin/sh
-                - -ec
-                - |
-                  printf 'user = "opencode:%s"\n' "$(tr -d '\r\n' < /run/secrets/opencode_password)" | \
-                    curl -fsS --max-time 3 -K - http://127.0.0.1:4096/api/info >/dev/null
+              command: ["/usr/local/bin/opencode-healthcheck"]
             periodSeconds: 15
             timeoutSeconds: 5
             failureThreshold: 4

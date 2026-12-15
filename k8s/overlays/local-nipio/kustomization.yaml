@@ -8,7 +8,7 @@ resources:
   - envoyproxy.yaml
 
 patches:
-  # Set local nip.io hostname and attach local EnvoyProxy infrastructure parameters
+  # Set local nip.io hostname (HTTPRoutes inherit it) and attach local EnvoyProxy parameters
   - target:
       group: gateway.networking.k8s.io
       version: v1
@@ -29,17 +29,7 @@ patches:
             kind: EnvoyProxy
             name: opencode-local-proxy
 
-  - target:
-      group: gateway.networking.k8s.io
-      version: v1
-      kind: HTTPRoute
-      name: opencode-http-redirect
-    patch: |
-      - op: replace
-        path: /spec/hostnames/0
-        value: opencode.127.0.0.1.nip.io
-
-  # Set local hostname and strip Strict-Transport-Security (HSTS breaks local self-signed TLS testing)
+  # Omit Strict-Transport-Security for local self-signed TLS testing (explicit list, no fragile array indices)
   - target:
       group: gateway.networking.k8s.io
       version: v1
@@ -47,12 +37,16 @@ patches:
       name: opencode-https
     patch: |
       - op: replace
-        path: /spec/hostnames/0
-        value: opencode.127.0.0.1.nip.io
-      - op: remove
-        path: /spec/rules/0/filters/0/responseHeaderModifier/set/4
-      - op: remove
-        path: /spec/rules/1/filters/0/responseHeaderModifier/set/4
+        path: /spec/rules/0/filters/0/responseHeaderModifier/set
+        value:
+          - name: X-Frame-Options
+            value: DENY
+          - name: Content-Security-Policy
+            value: "frame-ancestors 'none'"
+          - name: X-Content-Type-Options
+            value: nosniff
+          - name: Referrer-Policy
+            value: no-referrer
 
   # Lighter resource requests so opencode-server fits comfortably on a local laptop VM / k3d node
   - target:

@@ -37,9 +37,7 @@ spec:
             - -eu
             - -c
             - |
-              if [ "$(stat -c '%u:%g' /data/bot)" != "65532:65532" ]; then
-                chown -R 65532:65532 /data/bot
-              fi
+              [ "$(stat -c '%u:%g' /data/bot)" = "65532:65532" ] || chown -R 65532:65532 /data/bot
               chmod 0750 /data/bot
           securityContext:
             runAsNonRoot: false
@@ -58,14 +56,11 @@ spec:
       containers:
         - name: telegram-bot
           image: ghcr.io/pydatablog/opencode-telegram-bot:v0.1.0
-          imagePullPolicy: IfNotPresent
           ports:
             - name: health
               containerPort: 8080
               protocol: TCP
           env:
-            - name: OPENCODE_BASE_URL
-              value: http://opencode-server:4096
             - name: TELEGRAM_BOT_TOKEN_FILE
               value: /run/secrets/telegram_bot_token
             - name: OPENCODE_PASSWORD_FILE
@@ -74,18 +69,6 @@ spec:
               value: /run/secrets/allowed_telegram_user_id
             - name: ALLOWED_TELEGRAM_CHAT_ID_FILE
               value: /run/secrets/allowed_telegram_chat_id
-            - name: BOT_DB_PATH
-              value: /data/bot/bot.db
-            - name: WORKSPACES_ROOT
-              value: /workspaces
-            - name: WORKTREES_ROOT
-              value: /workspaces/.worktrees
-            - name: HEALTH_PORT
-              value: "8080"
-            - name: PERMISSION_TTL_MINUTES
-              value: "15"
-            - name: LOG_LEVEL
-              value: info
           resources:
             requests:
               cpu: 100m

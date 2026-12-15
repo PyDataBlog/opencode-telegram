@@ -1,29 +1,15 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { parse, printParseErrorCode, type ParseError } from "jsonc-parser";
 
 const repoRoot = path.resolve(import.meta.dir, "../..");
 
 function loadJsonc(relPath: string): Record<string, unknown> {
-  const fullPath = path.join(repoRoot, relPath);
-  const raw = readFileSync(fullPath, "utf8");
-  const errors: ParseError[] = [];
-  const parsed = parse(raw, errors, {
-    allowTrailingComma: true,
-    disallowComments: false,
-  }) as Record<string, unknown>;
-
-  if (errors.length > 0) {
-    const details = errors
-      .map((e) => `${printParseErrorCode(e.error)} at offset ${e.offset}`)
-      .join(", ");
-    throw new Error(`Invalid JSONC in ${relPath}: ${details}`);
-  }
-  return parsed;
+  const raw = readFileSync(path.join(repoRoot, relPath), "utf8");
+  return Bun.JSONC.parse(raw) as Record<string, unknown>;
 }
 
-const etcConfig = loadJsonc("server/config/etc-opencode.jsonc");
-const globalConfig = loadJsonc("server/config/global-opencode.jsonc");
+const etcConfig = loadJsonc("k8s/base/config/etc-opencode.jsonc");
+const globalConfig = loadJsonc("k8s/base/config/global-opencode.jsonc");
 
 // Assert critical managed-config invariants
 if (etcConfig.update !== "disable") {
@@ -51,4 +37,4 @@ if (!github || github.oauth !== false || github.type !== "remote") {
   );
 }
 
-console.log("OK: server/config JSONC files and invariants validated.");
+console.log("OK: k8s/base/config JSONC files and invariants validated.");

@@ -1,4 +1,11 @@
 apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: opencode-eg
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+---
+apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
   name: opencode-gateway
@@ -16,9 +23,6 @@ spec:
       allowedRoutes:
         namespaces:
           from: Same
-        kinds:
-          - group: gateway.networking.k8s.io
-            kind: HTTPRoute
     - name: https
       protocol: HTTPS
       port: 443
@@ -32,6 +36,3 @@ spec:
       allowedRoutes:
         namespaces:
           from: Same
-        kinds:
-          - group: gateway.networking.k8s.io
-            kind: HTTPRoute

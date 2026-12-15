@@ -20,34 +20,6 @@ spec:
     connectionLimit:
       value: 100
 ---
-# Protect single-replica opencode-server from Basic Auth brute-forcing and connection starvation.
-# Do NOT enable requestBuffer or response compression on this route (breaks SSE/WebSockets).
-apiVersion: gateway.envoyproxy.io/v1alpha1
-kind: BackendTrafficPolicy
-metadata:
-  name: opencode-backend-traffic
-  namespace: opencode
-spec:
-  targetRefs:
-    - group: gateway.networking.k8s.io
-      kind: HTTPRoute
-      name: opencode-https
-  rateLimit:
-    type: Local
-    local:
-      rules:
-        - clientSelectors:
-            - sourceCIDR:
-                type: Distinct
-                value: 0.0.0.0/0
-          limit:
-            requests: 120
-            unit: Minute
-  circuitBreaker:
-    maxConnections: 64
-    maxPendingRequests: 64
-    maxParallelRequests: 64
----
 # Default-deny public exposure: restrict Gateway access to private/loopback/Tailscale CIDRs.
 # Never expose Basic Auth alone to 0.0.0.0/0; for public access, narrow clientCIDRs to your
 # operator IP or layer OIDC / extAuth (Authentik, Authelia, Keycloak, oauth2-proxy).

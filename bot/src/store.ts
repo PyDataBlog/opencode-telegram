@@ -10,7 +10,7 @@ export interface TopicRecord {
   readonly repo: string;
   readonly taskSlug: string;
   readonly worktreeDir: string;
-  readonly status: "active" | "closing" | "closed";
+  readonly status: "active" | "closing";
   readonly activeFormShortId: string | null;
   readonly createdAt: number;
 }
@@ -113,7 +113,6 @@ export class BotStore {
     this.db.exec("PRAGMA journal_mode = WAL;");
     this.db.exec("PRAGMA synchronous = NORMAL;");
     this.db.exec("PRAGMA busy_timeout = 5000;");
-    this.db.exec("PRAGMA foreign_keys = ON;");
     this.db.exec(SCHEMA_SQL);
   }
 
@@ -133,19 +132,18 @@ export class BotStore {
     repo: string;
     taskSlug: string;
     worktreeDir: string;
-    status?: TopicRecord["status"];
   }): void {
     this.db
       .query(
         `INSERT INTO topics (thread_id, session_id, project_id, repo, task_slug, worktree_dir, status, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         VALUES (?, ?, ?, ?, ?, ?, 'active', ?)
          ON CONFLICT(thread_id) DO UPDATE SET
            session_id = excluded.session_id,
            project_id = excluded.project_id,
            repo = excluded.repo,
            task_slug = excluded.task_slug,
            worktree_dir = excluded.worktree_dir,
-           status = excluded.status`,
+           status = 'active'`,
       )
       .run(
         input.threadId,
@@ -154,7 +152,6 @@ export class BotStore {
         input.repo,
         input.taskSlug,
         input.worktreeDir,
-        input.status ?? "active",
         Date.now(),
       );
   }
@@ -210,14 +207,14 @@ export class BotStore {
     expiresAt: number;
   }): PendingInteraction | null {
     const shortId = crypto.randomBytes(5).toString("hex"); // 10 chars, well under 64B callback_data
-    const now = Date.now();
-    const res = this.db
+    const row = this.db
       .query(
         `INSERT OR IGNORE INTO pending_interactions
          (short_id, kind, opencode_id, session_id, thread_id, chat_id, payload_json, status, expires_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)
+         RETURNING *`,
       )
-      .run(
+      .get(
         shortId,
         input.kind,
         input.opencodeId,
@@ -226,10 +223,9 @@ export class BotStore {
         input.chatId,
         JSON.stringify(input.payload),
         input.expiresAt,
-        now,
-      );
-    if (res.changes !== 1) return null;
-    return this.getInteractionByShortId(shortId) ?? null;
+        Date.now(),
+      ) as Record<string, unknown> | null;
+    return row ? mapInteractionRow(row) : null;
   }
 
   setInteractionMessageId(shortId: string, messageId: number): void {
@@ -258,16 +254,10 @@ export class BotStore {
     return row ? mapInteractionRow(row) : undefined;
   }
 
-  listPendingInteractions(kind?: InteractionKind): PendingInteraction[] {
-    const rows = kind
-      ? (this.db
-          .query(
-            "SELECT * FROM pending_interactions WHERE status = 'pending' AND kind = ?",
-          )
-          .all(kind) as Record<string, unknown>[])
-      : (this.db
-          .query("SELECT * FROM pending_interactions WHERE status = 'pending'")
-          .all() as Record<string, unknown>[]);
+  listPendingInteractions(): PendingInteraction[] {
+    const rows = this.db
+      .query("SELECT * FROM pending_interactions WHERE status = 'pending'")
+      .all() as Record<string, unknown>[];
     return rows.map(mapInteractionRow);
   }
 
@@ -305,17 +295,11 @@ export class BotStore {
     status: "resolved" | "expired",
     action?: string,
   ): void {
-    if (action !== undefined) {
-      this.db
-        .query(
-          "UPDATE pending_interactions SET status = ?, action = ? WHERE short_id = ?",
-        )
-        .run(status, action, shortId);
-    } else {
-      this.db
-        .query("UPDATE pending_interactions SET status = ? WHERE short_id = ?")
-        .run(status, shortId);
-    }
+    this.db
+      .query(
+        "UPDATE pending_interactions SET status = ?, action = COALESCE(?, action) WHERE short_id = ?",
+      )
+      .run(status, action ?? null, shortId);
   }
 
   /**
@@ -339,25 +323,16 @@ export class BotStore {
    */
   expireSiblingPermissions(
     sessionId: string,
-    excludeShortId?: string,
+    excludeShortId: string,
   ): PendingInteraction[] {
-    const rows = excludeShortId
-      ? (this.db
-          .query(
-            `UPDATE pending_interactions
-             SET status = 'expired', action = 'sibling_rejected'
-             WHERE session_id = ? AND kind = 'permission' AND status = 'pending' AND short_id != ?
-             RETURNING *`,
-          )
-          .all(sessionId, excludeShortId) as Record<string, unknown>[])
-      : (this.db
-          .query(
-            `UPDATE pending_interactions
-             SET status = 'expired', action = 'sibling_rejected'
-             WHERE session_id = ? AND kind = 'permission' AND status = 'pending'
-             RETURNING *`,
-          )
-          .all(sessionId) as Record<string, unknown>[]);
+    const rows = this.db
+      .query(
+        `UPDATE pending_interactions
+         SET status = 'expired', action = 'sibling_rejected'
+         WHERE session_id = ? AND kind = 'permission' AND status = 'pending' AND short_id != ?
+         RETURNING *`,
+      )
+      .all(sessionId, excludeShortId) as Record<string, unknown>[];
     return rows.map(mapInteractionRow);
   }
 }

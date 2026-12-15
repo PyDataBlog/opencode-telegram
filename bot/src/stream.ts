@@ -2,7 +2,6 @@ import {
   chunkTelegramHtml,
   escapeHtml,
   markdownToTelegramHtml,
-  stripHtmlToPlain,
 } from "./format.ts";
 import {
   computeDynamicEditIntervalMs,
@@ -12,7 +11,7 @@ import { redactSecrets } from "./validation.ts";
 
 export interface StreamTransport {
   sendHtml(threadId: number, html: string): Promise<number>;
-  editHtml(threadId: number, messageId: number, html: string): Promise<void>;
+  editHtml(messageId: number, html: string): Promise<void>;
 }
 
 interface TopicStreamState {
@@ -44,10 +43,6 @@ export class TopicStreamManager {
     this.transport = transport;
   }
 
-  get activeCount(): number {
-    return this.states.size;
-  }
-
   hasActiveStream(threadId: number): boolean {
     return this.states.has(threadId);
   }
@@ -74,7 +69,7 @@ export class TopicStreamManager {
     this.scheduleFlush(threadId, state);
   }
 
-  recordToolFinish(threadId: number, _toolName: string, _ok: boolean): void {
+  recordToolFinish(threadId: number): void {
     const state = this.ensureState(threadId);
     state.currentTool = undefined;
     state.toolsCompleted += 1;
@@ -108,7 +103,7 @@ export class TopicStreamManager {
             ? `<i>Completed (${state.toolsCompleted} tool calls).</i>`
             : "<i>Done.</i>";
         await this.limiter.enqueueP0(() =>
-          this.transport.editHtml(threadId, state.activeMessageId!, doneNote),
+          this.transport.editHtml(state.activeMessageId!, doneNote),
         );
       }
       return;
@@ -122,7 +117,7 @@ export class TopicStreamManager {
       if (i === 0 && state.activeMessageId !== undefined) {
         if (chunk !== state.lastSentHtml) {
           await this.limiter.enqueueP0(() =>
-            this.transport.editHtml(threadId, state.activeMessageId!, chunk),
+            this.transport.editHtml(state.activeMessageId!, chunk),
           );
         }
       } else {
@@ -156,11 +151,10 @@ export class TopicStreamManager {
   private scheduleFlush(threadId: number, state: TopicStreamState): void {
     if (state.timer || state.flushing) return;
     const interval = computeDynamicEditIntervalMs(this.states.size);
-    const elapsed = Date.now() - state.lastEditAt;
     const delay =
       state.activeMessageId === undefined
         ? 400
-        : Math.max(0, interval - elapsed);
+        : Math.max(0, interval - (Date.now() - state.lastEditAt));
 
     state.timer = setTimeout(() => {
       state.timer = undefined;
@@ -177,7 +171,6 @@ export class TopicStreamManager {
     try {
       const slice = state.text.slice(state.activeMessageStartOffset);
 
-      // Roll over to a fresh message if the active streaming draft grows past threshold
       if (
         state.activeMessageId !== undefined &&
         slice.length > ROLLOVER_CHAR_THRESHOLD
@@ -191,7 +184,7 @@ export class TopicStreamManager {
           )[0] ?? escapeHtml(frozenPart);
 
         await this.limiter.enqueueP0(() =>
-          this.transport.editHtml(threadId, state.activeMessageId!, frozenHtml),
+          this.transport.editHtml(state.activeMessageId!, frozenHtml),
         );
         state.activeMessageStartOffset += cut;
         state.activeMessageId = undefined;
@@ -218,9 +211,8 @@ export class TopicStreamManager {
       if (draftHtml === state.lastSentHtml) return;
 
       if (state.activeMessageId === undefined) {
-        const msgId = await this.limiter.enqueueP1(
-          `draft:${threadId}`,
-          () => this.transport.sendHtml(threadId, draftHtml),
+        const msgId = await this.limiter.enqueueP1(`draft:${threadId}`, () =>
+          this.transport.sendHtml(threadId, draftHtml),
         );
         if (typeof msgId === "number") {
           state.activeMessageId = msgId;
@@ -231,11 +223,7 @@ export class TopicStreamManager {
         const updated = await this.limiter.enqueueP1(
           `draft:${threadId}`,
           async () => {
-            await this.transport.editHtml(
-              threadId,
-              state.activeMessageId!,
-              draftHtml,
-            );
+            await this.transport.editHtml(state.activeMessageId!, draftHtml);
             return true;
           },
         );
@@ -264,10 +252,3 @@ export class TopicStreamManager {
     this.states.clear();
   }
 }
-
-export function isTelegramParseEntityError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err);
-  return /can't parse entities/i.test(msg);
-}
-
-export { stripHtmlToPlain };

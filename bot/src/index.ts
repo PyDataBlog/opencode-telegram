@@ -1,5 +1,4 @@
 import { loadConfig } from "./config.ts";
-import { startHealthServer } from "./health.ts";
 import { RepoJobQueue } from "./jobs.ts";
 import { createOpenCodeClient, EventSupervisor } from "./opencode.ts";
 import { SupergroupRateLimiter } from "./rate-limiter.ts";
@@ -20,7 +19,26 @@ async function main(): Promise<void> {
     config.opencodePassword,
   );
 
-  const health = startHealthServer(config.healthPort, store);
+  // Pod-internal HTTP probe server decoupled from opencode-server availability
+  const health = Bun.serve({
+    hostname: "0.0.0.0",
+    port: config.healthPort,
+    fetch(req) {
+      const { pathname } = new URL(req.url);
+      if (pathname === "/healthz") return new Response("ok\n", { status: 200 });
+      if (pathname === "/readyz") {
+        try {
+          return store.ping()
+            ? new Response("ready\n", { status: 200 })
+            : new Response("db-error\n", { status: 503 });
+        } catch {
+          return new Response("db-error\n", { status: 503 });
+        }
+      }
+      return new Response("not found\n", { status: 404 });
+    },
+  });
+
   const controller = new TelegramController({
     config,
     client,
@@ -32,23 +50,7 @@ async function main(): Promise<void> {
   await controller.verifySetup();
   await controller.bootstrapOnStartup();
 
-  const supervisor = new EventSupervisor(client, {
-    onServerConnected: () => controller.onServerConnected(),
-    onTextDelta: (sid, delta) => controller.onTextDelta(sid, delta),
-    onTextEnded: (sid, text) => controller.onTextEnded(sid, text),
-    onToolStarted: (sid, name) => controller.onToolStarted(sid, name),
-    onToolFinished: (sid, name, ok) => controller.onToolFinished(sid, name, ok),
-    onSessionIdle: (sid) => controller.onSessionIdle(sid),
-    onSessionFailed: (sid, msg) => controller.onSessionFailed(sid, msg),
-    onSessionInterrupted: (sid, reason) =>
-      controller.onSessionInterrupted(sid, reason),
-    onPermissionAsked: (req) => controller.onPermissionAsked(req),
-    onPermissionReplied: (sid, rid) => controller.onPermissionReplied(sid, rid),
-    onFormCreated: (form) => controller.onFormCreated(form),
-    onFormSettled: (sid, fid) => controller.onFormSettled(sid, fid),
-    onLocationShutdown: () => controller.onLocationShutdown(),
-  });
-
+  const supervisor = new EventSupervisor(client, controller);
   const ttlSweeper = setInterval(() => {
     void controller.sweepExpiredInteractions();
   }, 15_000);
@@ -63,7 +65,7 @@ async function main(): Promise<void> {
     controller.streams.closeAll();
     await controller.bot.stop().catch(() => undefined);
     limiter.close();
-    health.stop();
+    health.stop(true);
     store.close();
     process.exit(0);
   };

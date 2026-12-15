@@ -1,5 +1,3 @@
-export type LanePriority = "P0" | "P1";
-
 export interface RateLimiterOptions {
   /** Max outbound calls per minute across the entire supergroup (default 16, safely below Telegram's ~20/min wall). */
   readonly maxPerMinute?: number;
@@ -12,7 +10,6 @@ export interface RateLimiterOptions {
 }
 
 interface QueuedTask<T> {
-  readonly priority: LanePriority;
   readonly key?: string;
   readonly fn: () => Promise<T>;
   readonly resolve: (value: T | undefined) => void;
@@ -22,11 +19,10 @@ interface QueuedTask<T> {
 export function computeDynamicEditIntervalMs(
   activeStreamingTopics: number,
 ): number {
-  const count = Math.max(1, activeStreamingTopics);
-  return Math.max(4000, count * 4500);
+  return Math.max(1, activeStreamingTopics) * 4500;
 }
 
-export function extractRetryAfterSeconds(error: unknown): number | undefined {
+function extractRetryAfterSeconds(error: unknown): number | undefined {
   if (!error || typeof error !== "object") return undefined;
   const record = error as Record<string, unknown>;
   const params = record.parameters as Record<string, unknown> | undefined;
@@ -77,7 +73,6 @@ export class SupergroupRateLimiter {
     }
     return new Promise<T>((resolve, reject) => {
       this.p0Queue.push({
-        priority: "P0",
         fn,
         resolve: resolve as (v: unknown) => void,
         reject,
@@ -94,7 +89,6 @@ export class SupergroupRateLimiter {
     if (this.closed) {
       return Promise.resolve(undefined);
     }
-    // Supersede any queued P1 edit for the same key
     const existingIdx = this.p1Queue.findIndex((item) => item.key === key);
     if (existingIdx !== -1) {
       const [stale] = this.p1Queue.splice(existingIdx, 1);
@@ -103,7 +97,6 @@ export class SupergroupRateLimiter {
 
     return new Promise<T | undefined>((resolve, reject) => {
       this.p1Queue.push({
-        priority: "P1",
         key,
         fn,
         resolve: resolve as (v: unknown) => void,
@@ -136,9 +129,7 @@ export class SupergroupRateLimiter {
 
   private schedulePump(delayMs = 0): void {
     if (this.closed || this.pumping) return;
-    if (this.timer) {
-      clearTimeout(this.timer);
-    }
+    if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = undefined;
       void this.pump();
@@ -160,13 +151,11 @@ export class SupergroupRateLimiter {
             return;
           }
           if (this.tokens < 1) {
-            const waitMs = Math.ceil((1 - this.tokens) / this.refillPerMs);
-            this.schedulePump(waitMs);
+            this.schedulePump(Math.ceil((1 - this.tokens) / this.refillPerMs));
             return;
           }
           this.tokens -= 1;
-          const task = this.p0Queue.shift()!;
-          await this.runP0(task);
+          await this.runP0(this.p0Queue.shift()!);
           continue;
         }
 
@@ -177,13 +166,13 @@ export class SupergroupRateLimiter {
           }
           const needed = this.p0Reserve + 1;
           if (this.tokens < needed) {
-            const waitMs = Math.ceil((needed - this.tokens) / this.refillPerMs);
-            this.schedulePump(waitMs);
+            this.schedulePump(
+              Math.ceil((needed - this.tokens) / this.refillPerMs),
+            );
             return;
           }
           this.tokens -= 1;
-          const task = this.p1Queue.shift()!;
-          await this.runP1(task);
+          await this.runP1(this.p1Queue.shift()!);
           continue;
         }
 
@@ -191,18 +180,19 @@ export class SupergroupRateLimiter {
       }
     } finally {
       this.pumping = false;
-      if (!this.closed && (this.p0Queue.length > 0 || this.p1Queue.length > 0)) {
-        if (!this.timer) {
-          this.schedulePump(50);
-        }
+      if (
+        !this.closed &&
+        !this.timer &&
+        (this.p0Queue.length > 0 || this.p1Queue.length > 0)
+      ) {
+        this.schedulePump(50);
       }
     }
   }
 
   private async runP0(task: QueuedTask<unknown>, attempt = 0): Promise<void> {
     try {
-      const result = await task.fn();
-      task.resolve(result);
+      task.resolve(await task.fn());
     } catch (err) {
       const retryAfter = extractRetryAfterSeconds(err);
       if (retryAfter !== undefined && attempt < 2 && retryAfter <= 30) {
@@ -219,12 +209,10 @@ export class SupergroupRateLimiter {
 
   private async runP1(task: QueuedTask<unknown>): Promise<void> {
     try {
-      const result = await task.fn();
-      task.resolve(result);
+      task.resolve(await task.fn());
     } catch (err) {
       const retryAfter = extractRetryAfterSeconds(err);
       if (retryAfter !== undefined) {
-        // Drop stale P1 draft and pause P1 lane so P0 keeps priority
         const waitMs = (retryAfter + 1) * 1000;
         this.p1PausedUntil = Math.max(this.p1PausedUntil, this.now() + waitMs);
         task.resolve(undefined);

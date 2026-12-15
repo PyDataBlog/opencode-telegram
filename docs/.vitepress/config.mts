@@ -9,15 +9,14 @@ export default defineConfig({
   lastUpdated: true,
 
   themeConfig: {
-    search: {
-      provider: "local",
-    },
+    outline: [2, 3],
+    search: { provider: "local" },
 
     nav: [
-      { text: "Getting Started", link: "/getting-started/prerequisites" },
-      { text: "Architecture", link: "/architecture/overview" },
-      { text: "Ingress", link: "/ingress/overview" },
-      { text: "Operations", link: "/operations/telegram-commands" },
+      { text: "Getting Started", link: "/getting-started" },
+      { text: "Architecture", link: "/architecture" },
+      { text: "Ingress", link: "/ingress" },
+      { text: "Operations", link: "/operations" },
       {
         text: "Changelog",
         link: "https://github.com/PyDataBlog/opencode-telegram/blob/main/CHANGELOG.md",
@@ -25,48 +24,11 @@ export default defineConfig({
     ],
 
     sidebar: [
-      {
-        text: "Getting Started",
-        items: [
-          { text: "Host Prerequisites & k3s", link: "/getting-started/prerequisites" },
-          { text: "Telegram Supergroup Setup", link: "/getting-started/telegram-setup" },
-          { text: "Secrets & Deploy", link: "/getting-started/deploy" },
-          { text: "Copilot OAuth & Laptop Access", link: "/getting-started/copilot-auth" },
-        ],
-      },
-      {
-        text: "Architecture",
-        items: [
-          { text: "Topology & Storage", link: "/architecture/overview" },
-          { text: "Worktrees & Sessions", link: "/architecture/worktrees" },
-          { text: "Security Boundaries", link: "/architecture/security" },
-        ],
-      },
-      {
-        text: "Ingress & Gateway API",
-        items: [
-          { text: "Overview & Threat Model", link: "/ingress/overview" },
-          { text: "Envoy Gateway Setup", link: "/ingress/envoy-gateway" },
-          { text: "Production TLS & Hardening", link: "/ingress/tls-production" },
-          { text: "Local k3s / k3d + nip.io", link: "/ingress/local-nip-io" },
-          { text: "SSE & WebSocket Streaming", link: "/ingress/streaming-notes" },
-        ],
-      },
-      {
-        text: "Operations",
-        items: [
-          { text: "Telegram Commands", link: "/operations/telegram-commands" },
-          { text: "Upgrades & Rollbacks", link: "/operations/upgrades-rollbacks" },
-          { text: "Troubleshooting", link: "/operations/troubleshooting" },
-        ],
-      },
-      {
-        text: "Contributing",
-        items: [
-          { text: "Local Development", link: "/contributing/development" },
-          { text: "CI & Releases", link: "/contributing/ci-release" },
-        ],
-      },
+      { text: "Getting Started", link: "/getting-started" },
+      { text: "Architecture & Security", link: "/architecture" },
+      { text: "Ingress & Gateway API", link: "/ingress" },
+      { text: "Operations & Commands", link: "/operations" },
+      { text: "Contributing & CI", link: "/contributing" },
     ],
 
     socialLinks: [

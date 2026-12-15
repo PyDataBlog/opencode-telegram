@@ -1,0 +1,188 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: opencode-server
+  namespace: opencode
+  labels:
+    app.kubernetes.io/name: opencode-server
+    app.kubernetes.io/part-of: opencode-telegram
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: opencode-server
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: opencode-server
+        app.kubernetes.io/part-of: opencode-telegram
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      imagePullSecrets:
+        - name: ghcr-pull-secret
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: fix-pvc-perms
+          image: busybox:1.37-musl
+          command:
+            - /bin/sh
+            - -eu
+            - -c
+            - |
+              for d in /data/opencode /workspaces /cache; do
+                if [ "$(stat -c '%u:%g' "$d")" != "10001:10001" ]; then
+                  chown -R 10001:10001 "$d"
+                fi
+              done
+              mkdir -p /data/opencode/share /data/opencode/state /data/opencode/helm/config /data/opencode/helm/data \
+                       /cache/cargo /cache/go/pkg/mod /cache/go/build /cache/uv /cache/helm/cache /cache/xdg \
+                       /workspaces/.worktrees
+              chown -R 10001:10001 /data/opencode /cache /workspaces/.worktrees
+          securityContext:
+            runAsNonRoot: false
+            runAsUser: 0
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+              add:
+                - CHOWN
+                - FOWNER
+          volumeMounts:
+            - name: data
+              mountPath: /data/opencode
+            - name: workspaces
+              mountPath: /workspaces
+            - name: cache
+              mountPath: /cache
+      containers:
+        - name: opencode-server
+          image: ghcr.io/pydatablog/opencode-telegram-server:v0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 4096
+              protocol: TCP
+          env:
+            - name: OPENCODE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: opencode-server-secrets
+                  key: opencode_password
+            - name: OPENCODE_LOG_LEVEL
+              value: INFO
+          resources:
+            requests:
+              cpu: "2"
+              memory: 4Gi
+            limits:
+              cpu: "8"
+              memory: 24Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          startupProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  printf 'user = "opencode:%s"\n' "$(tr -d '\r\n' < /run/secrets/opencode_password)" | \
+                    curl -fsS --max-time 3 -K - http://127.0.0.1:4096/api/info >/dev/null
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  printf 'user = "opencode:%s"\n' "$(tr -d '\r\n' < /run/secrets/opencode_password)" | \
+                    curl -fsS --max-time 3 -K - http://127.0.0.1:4096/api/info >/dev/null
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  printf 'user = "opencode:%s"\n' "$(tr -d '\r\n' < /run/secrets/opencode_password)" | \
+                    curl -fsS --max-time 3 -K - http://127.0.0.1:4096/api/info >/dev/null
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 4
+          volumeMounts:
+            - name: managed-config
+              mountPath: /etc/opencode
+              readOnly: true
+            - name: global-config
+              mountPath: /config/opencode
+              readOnly: true
+            - name: secrets
+              mountPath: /run/secrets
+              readOnly: true
+            - name: data
+              mountPath: /data/opencode
+            - name: workspaces
+              mountPath: /workspaces
+            - name: cache
+              mountPath: /cache
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: managed-config
+          configMap:
+            name: opencode-managed-config
+        - name: global-config
+          configMap:
+            name: opencode-global-config
+        - name: secrets
+          secret:
+            secretName: opencode-server-secrets
+            defaultMode: 0440
+        - name: data
+          persistentVolumeClaim:
+            claimName: opencode-data
+        - name: workspaces
+          persistentVolumeClaim:
+            claimName: opencode-workspaces
+        - name: cache
+          persistentVolumeClaim:
+            claimName: opencode-toolchain-cache
+        - name: tmp
+          emptyDir:
+            sizeLimit: 8Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opencode-server
+  namespace: opencode
+  labels:
+    app.kubernetes.io/name: opencode-server
+    app.kubernetes.io/part-of: opencode-telegram
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: opencode-server
+  ports:
+    - name: http
+      port: 4096
+      targetPort: http
+      protocol: TCP

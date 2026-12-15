@@ -1,0 +1,217 @@
+name: ci
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-title:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      pull-requests: read
+    steps:
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            docs
+            style
+            refactor
+            perf
+            test
+            build
+            ci
+            chore
+            revert
+
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      bot: ${{ steps.filter.outputs.bot }}
+      server: ${{ steps.filter.outputs.server }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            bot:
+              - 'bot/**'
+              - '.github/workflows/ci.yml'
+            server:
+              - 'server/**'
+              - '.github/workflows/ci.yml'
+
+  bot-check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: "1.4.5"
+      - name: Install, typecheck & test bot
+        working-directory: bot
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+          bun test
+      - name: Validate server/config JSONC & invariants
+        working-directory: bot
+        run: bun run scripts/validate-config.ts
+
+  dockerfile-lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: bot/Dockerfile
+          config: .hadolint.yaml
+      - uses: hadolint/hadolint-action@06be81baf89a55ffd0e24b8f04a4185738dd3387 # v3.5.0
+        with:
+          dockerfile: server/Dockerfile
+          config: .hadolint.yaml
+
+  k8s-validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Render Kustomize & validate with kubeconform
+        run: |
+          curl -fsSL https://github.com/yannh/kubeconform/releases/latest/download/kubeconform-linux-amd64.tar.gz | tar -xz -C /usr/local/bin kubeconform
+          kubectl kustomize k8s/ | kubeconform -strict -summary
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: k8s/
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+
+  secret-scan:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  smoke-bot:
+    needs: [changes, bot-check]
+    if: needs.changes.outputs.bot == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: bot
+          file: bot/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: opencode-telegram-bot:smoke
+      - name: Verify distroless runtime UID & glibc binary boot
+        run: |
+          user=$(docker image inspect opencode-telegram-bot:smoke --format '{{.Config.User}}')
+          test "$user" = "65532:65532"
+          # Binary should fail cleanly on missing config rather than dynamic-linker/SIGILL errors
+          out=$(docker run --rm --read-only --tmpfs /tmp opencode-telegram-bot:smoke 2>&1 || true)
+          echo "$out"
+          echo "$out" | grep -q "Missing required secret"
+
+  smoke-server:
+    needs: [changes, dockerfile-lint]
+    if: needs.changes.outputs.server == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reclaim runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: server
+          file: server/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: opencode-telegram-server:smoke
+      - name: Verify non-root UID 10001 and multi-runtime toolchains
+        run: |
+          docker run --rm --entrypoint /bin/bash opencode-telegram-server:smoke -euo pipefail -c '
+            test "$(id -u)" = "10001"
+            opencode --version
+            python3 --version
+            uv --version
+            ruff --version
+            go version
+            rustc --version
+            cargo --version
+            cargo clippy --version
+            rustfmt --version
+            helm version --short
+            git --version
+            gh --version
+            rg --version
+            gcc --version | head -n 1
+            ld.lld --version
+          '
+
+  ci-gate:
+    if: always()
+    needs:
+      - pr-title
+      - bot-check
+      - dockerfile-lint
+      - k8s-validate
+      - secret-scan
+      - smoke-bot
+      - smoke-server
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Enforce all upstream CI checks passed or were skipped
+        run: |
+          for result in \
+            "${{ needs.pr-title.result }}" \
+            "${{ needs.bot-check.result }}" \
+            "${{ needs.dockerfile-lint.result }}" \
+            "${{ needs.k8s-validate.result }}" \
+            "${{ needs.secret-scan.result }}" \
+            "${{ needs.smoke-bot.result }}" \
+            "${{ needs.smoke-server.result }}"; do
+            if [ "$result" != "success" ] && [ "$result" != "skipped" ]; then
+              echo "CI gate failed: job result was $result"
+              exit 1
+            fi
+          done

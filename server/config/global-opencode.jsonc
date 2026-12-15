@@ -1,0 +1,18 @@
+// Global configuration mounted read-only at /config/opencode/opencode.jsonc.
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "github-copilot/claude-sonnet-5.5",
+  "mcp": {
+    "servers": {
+      "github": {
+        "type": "remote",
+        "url": "https://api.githubcopilot.com/mcp/",
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {file:/run/secrets/github_pat}",
+          "X-MCP-Toolsets": "context,repos,issues,pull_requests"
+        }
+      }
+    }
+  }
+}

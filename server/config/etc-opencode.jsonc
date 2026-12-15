@@ -1,0 +1,64 @@
+// Managed system configuration mounted read-only at /etc/opencode/opencode.jsonc.
+// Highest precedence on Linux; policies here cannot be overridden by cloned repo configs.
+// Do NOT use {env:...} or {file:~/...} substitutions in /etc/opencode.
+{
+  "$schema": "https://opencode.ai/config.json",
+  "update": "disable",
+  "shell": "/bin/bash",
+  "snapshots": true,
+  "experimental": {
+    "todo": true
+  },
+  // Keep all Git worktrees on pvc-workspaces, never on pvc-opencode-data
+  "worktree": {
+    "directory": "/workspaces/.worktrees"
+  },
+  "watcher": {
+    "ignore": [
+      "**/target/**",
+      "**/.venv/**",
+      "**/__pycache__/**",
+      "**/.pytest_cache/**",
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/.git/objects/**"
+    ]
+  },
+  // Disable project-local JS formatters (which execute repo node_modules binaries automatically);
+  // keep trusted system-installed formatters (gofmt, rustfmt, ruff).
+  "formatter": {
+    "prettier": { "disabled": true },
+    "biome": { "disabled": true },
+    "oxfmt": { "disabled": true }
+  },
+  "policies": [
+    // Lock providers to GitHub Copilot and disable signed-out free tier
+    { "action": "integration.use", "resource": "opencode", "effect": "deny" },
+    { "action": "provider.use", "resource": "*", "effect": "deny" },
+    { "action": "provider.use", "resource": "github-copilot", "effect": "allow" },
+
+    // Block arbitrary repo plugins & MCP servers; allow only official github MCP
+    { "action": "plugin.use", "resource": "*", "effect": "deny" },
+    { "action": "mcp.use", "resource": "*", "effect": "deny" },
+    { "action": "mcp.use", "resource": "github", "effect": "allow" },
+    { "action": "experimental.server.pair", "resource": "*", "effect": "deny" },
+
+    // Enforce workspace isolation (V2 defaults external_directory to allow) & protect mounted secrets
+    { "action": "tool.use", "resource": "external_directory:*", "effect": "deny" },
+    { "action": "tool.use", "resource": "read:/run/secrets/*", "effect": "deny" },
+    { "action": "tool.use", "resource": "read:/proc/*", "effect": "deny" },
+    { "action": "tool.use", "resource": "github_delete_repository:*", "effect": "deny" }
+  ],
+  "permissions": [
+    // High-impact Git & GitHub mutations require interactive Telegram approval
+    { "action": "shell", "resource": "git push", "effect": "ask" },
+    { "action": "shell", "resource": "git push *", "effect": "ask" },
+    { "action": "shell", "resource": "git remote *", "effect": "ask" },
+    { "action": "shell", "resource": "rm -rf *", "effect": "ask" },
+    { "action": "github_merge_pull_request", "resource": "*", "effect": "ask" },
+    { "action": "github_push_files", "resource": "*", "effect": "ask" },
+    { "action": "github_create_or_update_file", "resource": "*", "effect": "ask" },
+    { "action": "github_delete_file", "resource": "*", "effect": "ask" },
+    { "action": "github_create_pull_request", "resource": "*", "effect": "ask" }
+  ]
+}

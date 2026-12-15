@@ -1,0 +1,22 @@
+# Secrets & env
+.env
+.env.*
+!.env.example
+k8s/**/secrets.yaml
+k8s/**/secrets-*.yaml
+!k8s/**/secrets.example.yaml
+*kubeconfig*
+*.pem
+*.key
+
+# Databases & local runtime state
+*.db
+*.db-wal
+*.db-shm
+*.sqlite*
+
+# Dependencies & build artifacts
+node_modules/
+bot/dist/
+coverage/
+.DS_Store

@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+
+# Injects GH_TOKEN strictly for gh CLI invocations without exposing it in global Pod env.
+if [ -z "${GH_TOKEN:-}" ] && [ -r /run/secrets/github_pat ]; then
+  GH_TOKEN="$(tr -d '\r\n' < /run/secrets/github_pat)"
+  export GH_TOKEN
+fi
+
+exec /usr/local/libexec/gh "$@"

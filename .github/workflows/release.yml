@@ -1,0 +1,215 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      build_bot:
+        description: Build & push telegram-bot
+        type: boolean
+        default: true
+      build_server:
+        description: Build & push opencode-server
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  changes:
+    runs-on: ubuntu-24.04
+    outputs:
+      bot: ${{ steps.filter.outputs.bot }}
+      server: ${{ steps.filter.outputs.server }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            bot:
+              - 'bot/**'
+              - '.github/workflows/release.yml'
+            server:
+              - 'server/**'
+              - '.github/workflows/release.yml'
+
+  publish-bot:
+    needs: [release-please, changes]
+    if: >-
+      always() &&
+      (needs.release-please.result == 'success' || needs.release-please.result == 'skipped') &&
+      (
+        needs.release-please.outputs.release_created == 'true' ||
+        needs.changes.outputs.bot == 'true' ||
+        (github.event_name == 'workflow_dispatch' && inputs.build_bot)
+      )
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        id: meta
+        with:
+          images: ghcr.io/pydatablog/opencode-telegram-bot
+          tags: |
+            type=sha,prefix=sha-
+            type=raw,value=${{ needs.release-please.outputs.tag_name }},enable=${{ needs.release-please.outputs.release_created == 'true' }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: build
+        with:
+          context: bot
+          file: bot/Dockerfile
+          platforms: linux/amd64
+          push: true
+          sbom: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=registry,ref=ghcr.io/pydatablog/opencode-telegram-bot:buildcache
+          cache-to: type=registry,ref=ghcr.io/pydatablog/opencode-telegram-bot:buildcache,mode=max
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ghcr.io/pydatablog/opencode-telegram-bot@${{ steps.build.outputs.digest }}
+          format: json
+          output: trivy-bot.json
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: trivy-bot-report
+          path: trivy-bot.json
+          if-no-files-found: ignore
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true
+        with:
+          subject-name: ghcr.io/pydatablog/opencode-telegram-bot
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Emit Kustomize image update command
+        run: |
+          tag="${{ needs.release-please.outputs.tag_name || format('sha-{0}', github.sha) }}"
+          {
+            echo "### Published telegram-bot"
+            echo '```sh'
+            echo "cd k8s && kustomize edit set image ghcr.io/pydatablog/opencode-telegram-bot=ghcr.io/pydatablog/opencode-telegram-bot:${tag}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish-server:
+    needs: [release-please, changes]
+    if: >-
+      always() &&
+      (needs.release-please.result == 'success' || needs.release-please.result == 'skipped') &&
+      (
+        needs.release-please.outputs.release_created == 'true' ||
+        needs.changes.outputs.server == 'true' ||
+        (github.event_name == 'workflow_dispatch' && inputs.build_server)
+      )
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reclaim runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        id: meta
+        with:
+          images: ghcr.io/pydatablog/opencode-telegram-server
+          tags: |
+            type=sha,prefix=sha-
+            type=raw,value=${{ needs.release-please.outputs.tag_name }},enable=${{ needs.release-please.outputs.release_created == 'true' }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        id: build
+        with:
+          context: server
+          file: server/Dockerfile
+          platforms: linux/amd64
+          push: true
+          sbom: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=registry,ref=ghcr.io/pydatablog/opencode-telegram-server:buildcache
+          cache-to: type=registry,ref=ghcr.io/pydatablog/opencode-telegram-server:buildcache,mode=max
+      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ghcr.io/pydatablog/opencode-telegram-server@${{ steps.build.outputs.digest }}
+          format: json
+          output: trivy-server.json
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: trivy-server-report
+          path: trivy-server.json
+          if-no-files-found: ignore
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        continue-on-error: true
+        with:
+          subject-name: ghcr.io/pydatablog/opencode-telegram-server
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Emit Kustomize image update command
+        run: |
+          tag="${{ needs.release-please.outputs.tag_name || format('sha-{0}', github.sha) }}"
+          {
+            echo "### Published opencode-server"
+            echo '```sh'
+            echo "cd k8s && kustomize edit set image ghcr.io/pydatablog/opencode-telegram-server=ghcr.io/pydatablog/opencode-telegram-server:${tag}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

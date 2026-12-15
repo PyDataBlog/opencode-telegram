@@ -36,6 +36,24 @@ updates:
         patterns:
           - "*"
 
+  - package-ecosystem: "npm"
+    directory: "/docs"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "docs"
+    commit-message:
+      prefix: "chore"
+    groups:
+      docs-dependencies:
+        patterns:
+          - "*"
+
   - package-ecosystem: "docker"
     directories:
       - "/bot"

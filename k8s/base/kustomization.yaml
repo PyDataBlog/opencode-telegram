@@ -5,10 +5,18 @@ namespace: opencode
 resources:
   - namespace.yaml
   - pvc.yaml
-  - configmaps.yaml
   - opencode-server.yaml
   - telegram-bot.yaml
   - networkpolicy.yaml
+
+configMapGenerator:
+  - name: opencode-managed-config
+    files:
+      - opencode.jsonc=config/etc-opencode.jsonc
+      - AGENTS.md=config/AGENTS.md
+  - name: opencode-global-config
+    files:
+      - opencode.jsonc=config/global-opencode.jsonc
 
 # Pin deployed images to explicit release tags via `kustomize edit set image`
 images:

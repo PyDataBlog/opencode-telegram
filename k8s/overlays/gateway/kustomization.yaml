@@ -6,7 +6,6 @@ kind: Kustomization
 # specify `metadata.namespace: opencode`.
 resources:
   - ../../base
-  - gatewayclass.yaml
   - gateway.yaml
   - httproute.yaml
   - policies.yaml

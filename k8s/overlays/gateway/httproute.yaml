@@ -12,8 +12,6 @@ spec:
       kind: Gateway
       name: opencode-gateway
       sectionName: http
-  hostnames:
-    - opencode.example.com
   rules:
     - filters:
         - type: RequestRedirect
@@ -35,59 +33,17 @@ spec:
       kind: Gateway
       name: opencode-gateway
       sectionName: https
-  hostnames:
-    - opencode.example.com
   rules:
-    # Rule 0: Streaming (SSE /api/event), WebSocket PTY, and long-running session routes.
-    # Disables Envoy's 15s default route timeout and 5m stream idle timeout.
+    # Single rule with request timeout disabled so SSE (/api/event), WebSocket PTYs,
+    # and long-running sessions never hit Envoy's 15s/5m defaults.
+    # Hostname is inherited from Gateway listener `https`.
     # Do NOT rewrite Host (PTY WebSockets check Origin.host === Host) or add requestBuffer/compression.
-    - matches:
-        - path:
-            type: PathPrefix
-            value: /api/event
-        - path:
-            type: PathPrefix
-            value: /api/pty
-        - path:
-            type: PathPrefix
-            value: /api/experimental/persistent-pty
-        - path:
-            type: PathPrefix
-            value: /api/experimental/client-mcp
-        - path:
-            type: PathPrefix
-            value: /api/experimental/browser/tunnel
-        - path:
-            type: PathPrefix
-            value: /api/session
-      timeouts:
-        request: "0s"
-      filters:
-        - type: ResponseHeaderModifier
-          responseHeaderModifier:
-            set:
-              - name: X-Frame-Options
-                value: DENY
-              - name: Content-Security-Policy
-                value: "frame-ancestors 'none'"
-              - name: X-Content-Type-Options
-                value: nosniff
-              - name: Referrer-Policy
-                value: no-referrer
-              - name: Strict-Transport-Security
-                value: "max-age=31536000"
-      backendRefs:
-        - group: ""
-          kind: Service
-          name: opencode-server
-          port: 4096
-    # Rule 1: Catch-all for static Web UI assets and fast metadata endpoints with bounded timeout.
     - matches:
         - path:
             type: PathPrefix
             value: /
       timeouts:
-        request: "60s"
+        request: "0s"
       filters:
         - type: ResponseHeaderModifier
           responseHeaderModifier:

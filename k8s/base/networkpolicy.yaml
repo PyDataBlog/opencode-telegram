@@ -72,12 +72,13 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
-    # Outbound HTTPS to api.telegram.org (blocks RFC1918 & cloud metadata)
+    # Outbound HTTPS to api.telegram.org (blocks RFC1918, CGNAT/Tailscale & cloud metadata)
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
             except:
               - 10.0.0.0/8
+              - 100.64.0.0/10
               - 172.16.0.0/12
               - 192.168.0.0/16
               - 169.254.0.0/16

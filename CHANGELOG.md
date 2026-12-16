@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.1.6](https://github.com/PyDataBlog/opencode-telegram/compare/v0.1.5...v0.1.6) (2026-12-16)
+
+
+### Features
+
+* add opt-in tailscale kubernetes operator ingress overlay ([#22](https://github.com/PyDataBlog/opencode-telegram/issues/22)) ([fb5f73a](https://github.com/PyDataBlog/opencode-telegram/commit/fb5f73a43568f8ecee1ca62336115915803b51fa))
+
+
+### Bug Fixes
+
+* fix self-signed openssl fallback in dev-gateway.sh ([#21](https://github.com/PyDataBlog/opencode-telegram/issues/21)) ([95dd598](https://github.com/PyDataBlog/opencode-telegram/commit/95dd59877628afd2eb36238d3d968b65a01a44d7))
+
 ## [0.1.5](https://github.com/PyDataBlog/opencode-telegram/compare/v0.1.4...v0.1.5) (2026-12-16)
 
 

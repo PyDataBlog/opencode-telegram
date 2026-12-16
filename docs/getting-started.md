@@ -61,6 +61,43 @@ kubectl apply -k k8s/base
 kubectl -n opencode rollout status deploy/opencode-server deploy/telegram-bot
 ```
 
+> [!CAUTION]
+> Never run `kubectl delete -k k8s/base` on an active deployment—it deletes `Namespace/opencode`, all 4 PVCs (`opencode-workspaces`, `opencode-data`, `opencode-toolchain-cache`, `telegram-bot-state`), and out-of-band Secrets. On production `k3s` hosts (`local-path` defaults to `Delete`), set `persistentVolumeReclaimPolicy: Retain` on your bound PVs (`kubectl patch pv <PV_NAME> -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}'`).
+
+### Customizing Without Cloning (Kustomize Remote Base)
+
+You can deploy and customize `opencode-telegram` from your own site directory without cloning this repository by referencing a pinned release tag as a remote Kustomize base (use `//k8s/overlays/gateway?ref=<TAG>` instead if opting into Envoy Gateway):
+
+```yaml
+# kustomization.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - https://github.com/PyDataBlog/opencode-telegram//k8s/base?ref=v0.1.2
+
+images:
+  - name: ghcr.io/pydatablog/opencode-telegram-server
+    newTag: v0.1.2
+  - name: ghcr.io/pydatablog/opencode-telegram-bot
+    newTag: v0.1.2
+
+patches:
+  # Example: scale down requests for a smaller VPS
+  - target:
+      kind: Deployment
+      name: opencode-server
+    patch: |
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/cpu
+        value: 500m
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/requests/memory
+        value: 1Gi
+```
+
+Then deploy with `kubectl apply -k .`.
+
 ## 4. Copilot OAuth & Optional Laptop Access
 
 Authenticate GitHub Copilot OAuth (persists on `opencode-data` under `/data/opencode`):

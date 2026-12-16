@@ -19,6 +19,18 @@
           "type": "json",
           "path": "bot/package.json",
           "jsonpath": "$.version"
+        },
+        {
+          "type": "generic",
+          "path": "k8s/base/kustomization.yaml"
+        },
+        {
+          "type": "generic",
+          "path": "k8s/base/opencode-server.yaml"
+        },
+        {
+          "type": "generic",
+          "path": "k8s/base/telegram-bot.yaml"
         }
       ]
     }

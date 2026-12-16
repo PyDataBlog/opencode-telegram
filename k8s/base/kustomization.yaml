@@ -21,6 +21,6 @@ configMapGenerator:
 # Pin deployed images to explicit release tags via `kustomize edit set image`
 images:
   - name: ghcr.io/pydatablog/opencode-telegram-server
-    newTag: v0.1.4 # x-release-please-version
+    newTag: v0.1.5 # x-release-please-version
   - name: ghcr.io/pydatablog/opencode-telegram-bot
-    newTag: v0.1.4 # x-release-please-version
+    newTag: v0.1.5 # x-release-please-version

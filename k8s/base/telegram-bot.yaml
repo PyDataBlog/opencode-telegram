@@ -55,7 +55,7 @@ spec:
               mountPath: /data/bot
       containers:
         - name: telegram-bot
-          image: ghcr.io/pydatablog/opencode-telegram-bot:v0.1.4 # x-release-please-version
+          image: ghcr.io/pydatablog/opencode-telegram-bot:v0.1.5 # x-release-please-version
           ports:
             - name: health
               containerPort: 8080

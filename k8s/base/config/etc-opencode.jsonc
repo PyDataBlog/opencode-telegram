@@ -38,10 +38,11 @@
     { "action": "provider.use", "resource": "github-copilot", "effect": "allow" },
 
     // Block arbitrary repo plugins & MCP servers; allow only official github MCP
+    // NOTE: Do NOT deny `experimental.server.pair` — it blocks all non-loopback HTTP clients
+    // (including the separate telegram-bot Pod and Envoy Gateway proxy pods).
     { "action": "plugin.use", "resource": "*", "effect": "deny" },
     { "action": "mcp.use", "resource": "*", "effect": "deny" },
     { "action": "mcp.use", "resource": "github", "effect": "allow" },
-    { "action": "experimental.server.pair", "resource": "*", "effect": "deny" },
 
     // Enforce workspace isolation (V2 defaults external_directory to allow) & protect mounted secrets
     { "action": "tool.use", "resource": "external_directory:*", "effect": "deny" },

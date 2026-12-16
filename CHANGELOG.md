@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.5](https://github.com/PyDataBlog/opencode-telegram/compare/v0.1.4...v0.1.5) (2026-12-16)
+
+
+### Bug Fixes
+
+* remove experimental.server.pair deny blocking non-loopback pod traffic ([#19](https://github.com/PyDataBlog/opencode-telegram/issues/19)) ([3b8e362](https://github.com/PyDataBlog/opencode-telegram/commit/3b8e36233288e04c4550968156844327368fa4de))
+
 ## [0.1.4](https://github.com/PyDataBlog/opencode-telegram/compare/v0.1.3...v0.1.4) (2026-12-16)
 
 

@@ -74,13 +74,13 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
 resources:
-  - https://github.com/PyDataBlog/opencode-telegram//k8s/base?ref=v0.1.2
+  - https://github.com/PyDataBlog/opencode-telegram//k8s/base?ref=v0.1.3
 
 images:
   - name: ghcr.io/pydatablog/opencode-telegram-server
-    newTag: v0.1.2
+    newTag: v0.1.3
   - name: ghcr.io/pydatablog/opencode-telegram-bot
-    newTag: v0.1.2
+    newTag: v0.1.3
 
 patches:
   # Example: scale down requests for a smaller VPS

@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.1.3](https://github.com/PyDataBlog/opencode-telegram/compare/v0.1.2...v0.1.3) (2026-12-16)
+
+
+### Code Refactoring
+
+* simplify bash scripts, dockerfiles, and ci workflows ([#11](https://github.com/PyDataBlog/opencode-telegram/issues/11)) ([6f0e7d0](https://github.com/PyDataBlog/opencode-telegram/commit/6f0e7d0331a53b5da061cac2f552bba5a312b86f))
+* simplify k8s manifests and unify opencode config ([#12](https://github.com/PyDataBlog/opencode-telegram/issues/12)) ([dff9a88](https://github.com/PyDataBlog/opencode-telegram/commit/dff9a8891bd8a2be131730bab67dd3354deb179a))
+* simplify telegram bot and remove dead code ([#14](https://github.com/PyDataBlog/opencode-telegram/issues/14)) ([d58ec31](https://github.com/PyDataBlog/opencode-telegram/commit/d58ec31e4ed8024e66aa077a060de9a0dd7f53d0))
+
 ## [0.1.2](https://github.com/PyDataBlog/opencode-telegram/compare/v0.1.1...v0.1.2) (2026-12-15)
 
 

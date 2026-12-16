@@ -6,8 +6,8 @@ Generic, self-hosted OpenCode V2 remote coding server controlled via Telegram on
 
 - `server/` — Multi-stage `debian:bookworm-slim` container for `opencode serve` (glibc `opencode`, `tini`, `lld`, Python `uv`/`ruff`, Go, Rust, Helm, `git`, `gh`) + `server/scripts/` (`gh-wrapper`, `git-credential-github-secret`, `opencode-healthcheck`).
 - `bot/` — Bun + TypeScript (`grammY`, `@opencode/client`, `bun:sqlite`) compiled into a standalone binary on `gcr.io/distroless/cc-debian13:nonroot` (UID `65532`).
-- `k8s/` — Kustomize base (`k8s/base/` including `config/` for `configMapGenerator`) for 2 separate single-replica Deployments (`opencode-server` + `telegram-bot`), `RWO` PVCs, `NetworkPolicy`, plus opt-in Gateway API overlays (`k8s/overlays/gateway/`, `k8s/overlays/local-nipio/`).
-- `scripts/` — Local developer helpers (`scripts/dev-gateway.sh` — single source of truth for pinned `ENVOY_GATEWAY_VERSION` and local `nip.io` testing).
+- `k8s/` — Kustomize base (`k8s/base/` including `config/` for `configMapGenerator`) for 2 separate single-replica Deployments (`opencode-server` + `telegram-bot`), `RWO` PVCs, `NetworkPolicy`, plus opt-in remote access overlays (`k8s/overlays/tailscale/`, `k8s/overlays/gateway/`, `k8s/overlays/local-nipio/`).
+- `scripts/` — Operator/dev helpers (`scripts/dev-tailscale.sh` pinning `TAILSCALE_OPERATOR_VERSION`; `scripts/dev-gateway.sh` pinning `ENVOY_GATEWAY_VERSION`).
 - `docs/` — Flat VitePress documentation site (`docs/package.json`) deployed to GitHub Pages via `.github/workflows/docs.yml`.
 - `.github/workflows/` — `ci.yml`, `release.yml`, and `docs.yml`.
 - `.opencode/agents/reviewer.md` — Read-only review subagent enforcing the invariants below.
@@ -26,7 +26,7 @@ Generic, self-hosted OpenCode V2 remote coding server controlled via Telegram on
 - Pass `context: 3` on `session.diff`, `location` + `mode` on `vcs.diff`, and explicit `delivery: "steer" | "queue"` on `session.prompt`. Handle `404`/`409` idempotently.
 
 ### 2. Kubernetes, Containers & Storage (`server/`, `k8s/`)
-- **Two Deployments, both `replicas: 1` and `strategy: Recreate`:** SQLite single-writer lock (`opencode-server` & `telegram-bot`) and Telegram single long-poller constraint. Base `k8s/base/` stays zero-ingress (`NetworkPolicy` isolates `:4096` to `telegram-bot`); opt-in `k8s/overlays/gateway/` scopes `:4096` strictly to `opencode/opencode-gateway` Envoy proxy pods.
+- **Two Deployments, both `replicas: 1` and `strategy: Recreate`:** SQLite single-writer lock (`opencode-server` & `telegram-bot`) and Telegram single long-poller constraint. Base `k8s/base/` stays zero-ingress (`NetworkPolicy` isolates `:4096` to `telegram-bot`); opt-in `k8s/overlays/tailscale/` scopes `:4096` strictly to the `opencode/opencode-tailscale` Tailscale Operator proxy pod (never Funnel, preserving base `100.64.0.0/10` egress block); opt-in `k8s/overlays/gateway/` scopes `:4096` strictly to `opencode/opencode-gateway` Envoy proxy pods.
 - **`telegram-bot` stays distroless:** Debian 13 Bun builder (`oven/bun:*-debian`) matched to `gcr.io/distroless/cc-debian13:nonroot` (UID `65532`), `readOnlyRootFilesystem: true`, `/tmp` `emptyDir`, `httpGet` probes on `:8080/healthz` & `/readyz`.
 - **`opencode-server` stays multi-stage `debian:bookworm-slim` (glibc):** UID `10001`, `tini` PID 1, `lld`, `RUSTUP_HOME=/opt/rustup` + `/opt/cargo/bin` on `PATH` while runtime `CARGO_HOME=/cache/cargo` (avoids PVC shadowing), explicit `XDG_*` env vars pointing into `/data/opencode` and `/config`, `CARGO_BUILD_JOBS=4`, `UV_LINK_MODE=copy`, `git gc.auto 0`, disk-backed `/tmp` `emptyDir` (exec enabled).
 - **PVC ownership:** `local-path` / `microk8s-hostpath` skip kubelet `fsGroup` chown; both Deployments keep an O(1) idempotent `initContainer` (`CHOWN`/`FOWNER` only) targeting `10001:10001` (`opencode-server`) and `65532:65532` (`telegram-bot`).

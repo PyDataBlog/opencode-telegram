@@ -10,6 +10,7 @@ cd bot && bun install --frozen-lockfile && bun run typecheck && bun test && bun 
 
 # Kubernetes Kustomize targets & shell scripts (from repo root)
 kubectl kustomize k8s/base >/dev/null
+kubectl kustomize k8s/overlays/tailscale >/dev/null
 kubectl kustomize k8s/overlays/gateway >/dev/null
 kubectl kustomize k8s/overlays/local-nipio >/dev/null
 shellcheck scripts/*.sh server/scripts/*

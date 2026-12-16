@@ -96,6 +96,7 @@ jobs:
           kubectl kustomize k8s/base > "${{ runner.temp }}/rendered/base.yaml"
           kubectl kustomize k8s/overlays/gateway > "${{ runner.temp }}/rendered/gateway.yaml"
           kubectl kustomize k8s/overlays/local-nipio > "${{ runner.temp }}/rendered/local-nipio.yaml"
+          kubectl kustomize k8s/overlays/tailscale > "${{ runner.temp }}/rendered/tailscale.yaml"
 
           CRDS_CATALOG_SHA="c8d113b36f975e6aa942b34a80a2074d242dea08"
           for f in "${{ runner.temp }}"/rendered/*.yaml; do
@@ -112,6 +113,18 @@ jobs:
             test -z "$(yq 'select(.kind == "GatewayClass" and (.metadata | has("namespace")))' "$f")"
             test -z "$(yq 'select(.kind == "HTTPRoute") | .spec.parentRefs[] | select(.sectionName != "http" and .sectionName != "https")' "$f")"
           done
+
+          # Verify Tailscale overlay stays tailnet-only (never Funnel, never pod-interface bypass,
+          # targets opencode-server only, and NetworkPolicy parent-resource matches Ingress name)
+          ts_file="${{ runner.temp }}/rendered/tailscale.yaml"
+          test "$(yq 'select(.kind == "Ingress") | .spec.ingressClassName' "$ts_file")" = "tailscale"
+          test -z "$(yq 'select(.kind == "Ingress") | select(.metadata.annotations["tailscale.com/funnel"] == "true")' "$ts_file")"
+          test -z "$(yq 'select(.kind == "Ingress") | select(.metadata.annotations["tailscale.com/experimental-forward-cluster-traffic-via-ingress"] == "true")' "$ts_file")"
+          test "$(yq 'select(.kind == "Ingress") | .spec.defaultBackend.service.name' "$ts_file")" = "opencode-server"
+          test -z "$(yq 'select(.kind == "Ingress") | (.spec.rules // [])[] | .http.paths[] | select(.backend.service.name != "opencode-server")' "$ts_file")"
+          ing_name="$(yq 'select(.kind == "Ingress") | .metadata.name' "$ts_file")"
+          np_parent="$(yq 'select(.kind == "NetworkPolicy" and .metadata.name == "opencode-server-tailscale-netpol") | .spec.ingress[0].from[0].podSelector.matchLabels["tailscale.com/parent-resource"]' "$ts_file")"
+          test -n "$ing_name" && test "$ing_name" = "$np_parent"
 
           shellcheck scripts/*.sh server/scripts/*
       - uses: aquasecurity/trivy-action@v0.36.0

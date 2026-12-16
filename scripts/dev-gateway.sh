@@ -15,34 +15,20 @@ install_gateway() {
 		--create-namespace --wait --timeout 5m
 }
 
-mkcert_caroot() {
-	if command -v mkcert >/dev/null 2>&1; then
-		mkcert -CAROOT
-	elif command -v mkcert.exe >/dev/null 2>&1 && command -v wslpath >/dev/null 2>&1; then
-		wslpath -u "$(mkcert.exe -CAROOT | tr -d '\r')"
-	fi
-}
-
 create_tls() {
 	kubectl create namespace "${NAMESPACE}" --dry-run=client -o yaml | kubectl apply -f -
-	local tmpdir caroot
+	local tmpdir
 	tmpdir="$(mktemp -d)"
 	trap 'rm -rf "$tmpdir"; trap - RETURN' RETURN
 
 	if command -v mkcert >/dev/null 2>&1; then
 		mkcert -cert-file "${tmpdir}/tls.crt" -key-file "${tmpdir}/tls.key" "${GATEWAY_HOST}"
-	elif command -v mkcert.exe >/dev/null 2>&1 && command -v wslpath >/dev/null 2>&1; then
-		mkcert.exe -cert-file "$(wslpath -w "${tmpdir}/tls.crt")" -key-file "$(wslpath -w "${tmpdir}/tls.key")" "${GATEWAY_HOST}"
+		echo "Tip for OpenCode CLI: export NODE_EXTRA_CA_CERTS=\"$(mkcert -CAROOT)/rootCA.pem\""
 	else
 		# Omit CA:FALSE on a self-signed fallback; Chromium rejects self-signed CA:FALSE certs as non-overridable.
 		openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
 			-keyout "${tmpdir}/tls.key" -out "${tmpdir}/tls.crt" -subj "/CN=${GATEWAY_HOST}" \
 			-addext "subjectAltName=DNS:${GATEWAY_HOST}" -addext "extendedKeyUsage=serverAuth"
-	fi
-
-	caroot="$(mkcert_caroot || true)"
-	if [[ -n "$caroot" && -f "${caroot}/rootCA.pem" ]]; then
-		echo "Tip for OpenCode CLI: export NODE_EXTRA_CA_CERTS=\"${caroot}/rootCA.pem\""
 	fi
 
 	kubectl -n "${NAMESPACE}" create secret tls "${TLS_SECRET_NAME}" \
@@ -68,10 +54,9 @@ check_code() {
 
 verify_gateway() {
 	: "${OPENCODE_PASSWORD:?Set OPENCODE_PASSWORD to run authenticated smoke checks.}"
-	local tls=(-k) caroot
-	caroot="$(mkcert_caroot || true)"
-	if [[ -n "$caroot" && -f "${caroot}/rootCA.pem" ]]; then
-		tls=(--cacert "${caroot}/rootCA.pem")
+	local tls=(-k)
+	if command -v mkcert >/dev/null 2>&1 && [[ -f "$(mkcert -CAROOT)/rootCA.pem" ]]; then
+		tls=(--cacert "$(mkcert -CAROOT)/rootCA.pem")
 	fi
 
 	check_code 301 "http://${GATEWAY_HOST}/api/info"

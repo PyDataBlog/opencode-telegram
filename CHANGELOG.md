@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.4](https://github.com/PyDataBlog/opencode-telegram/compare/v0.1.3...v0.1.4) (2026-12-16)
+
+
+### Bug Fixes
+
+* bump k8s image tags to v0.1.3 and auto-sync via release-please ([#17](https://github.com/PyDataBlog/opencode-telegram/issues/17)) ([a293c50](https://github.com/PyDataBlog/opencode-telegram/commit/a293c5006a4064aa67ddd342941ea4c505ce0966))
+
 ## [0.1.3](https://github.com/PyDataBlog/opencode-telegram/compare/v0.1.2...v0.1.3) (2026-12-16)
 
 

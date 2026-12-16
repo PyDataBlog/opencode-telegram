@@ -16,7 +16,7 @@ Self-hosted **OpenCode V2** remote coding server controlled via **Telegram Forum
 | :--- | :--- |
 | Getting Started (`k3s`, Telegram, Secrets, Copilot OAuth) | [docs/getting-started.md](docs/getting-started.md) |
 | Architecture & Security | [docs/architecture.md](docs/architecture.md) |
-| Optional Ingress (Envoy Gateway & Local `nip.io`) | [docs/ingress.md](docs/ingress.md) |
+| Optional Remote Access (Tailscale, Envoy Gateway & Local `nip.io`) | [docs/ingress.md](docs/ingress.md) |
 | Operations, Commands & Troubleshooting | [docs/operations.md](docs/operations.md) |
 | Local Verification, Contributing & CI | [docs/contributing.md](docs/contributing.md) |
 

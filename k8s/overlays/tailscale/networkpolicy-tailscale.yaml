@@ -1,0 +1,28 @@
+# Additive ingress-only NetworkPolicy opening opencode-server:4096 strictly to
+# the standalone Tailscale K8s Operator proxy pod for opencode/opencode-tailscale.
+# Base opencode-server-netpol egress rules (including 100.64.0.0/10 block) stay untouched.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: opencode-server-tailscale-netpol
+  namespace: opencode
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: opencode-server
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: tailscale
+          podSelector:
+            matchLabels:
+              tailscale.com/managed: "true"
+              tailscale.com/parent-resource: opencode-tailscale
+              tailscale.com/parent-resource-ns: opencode
+              tailscale.com/parent-resource-type: ingress
+      ports:
+        - protocol: TCP
+          port: 4096

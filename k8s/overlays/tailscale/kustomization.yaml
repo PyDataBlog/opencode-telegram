@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Mirror k8s/overlays/gateway/: explicit metadata.namespace on all overlay resources.
+resources:
+  - ../../base
+  - ingress.yaml
+  - networkpolicy-tailscale.yaml

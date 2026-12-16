@@ -1,20 +1,72 @@
-# Ingress & Gateway API
+# Remote Access & Ingress
 
-By default, `kubectl apply -k k8s/base` exposes **zero inbound ports**. If you also want direct browser Web UI or remote CLI (`opencode --server https://...`) access without `kubectl port-forward`, use the opt-in **Kubernetes Gateway API v1** overlays backed by **Envoy Gateway**:
+By default, `kubectl apply -k k8s/base` exposes **zero inbound ports**. If you also want direct browser Web UI or remote CLI (`opencode --server https://...`) access without `kubectl port-forward`, pick an opt-in overlay:
 
-- `k8s/overlays/gateway/` — Production / BYO-domain overlay (TLS 1.3 termination, HTTP → HTTPS `301`, default-deny private/Tailscale IP allowlist, scoped `NetworkPolicy`).
-- `k8s/overlays/local-nipio/` — Local `k3s` / `k3d` + `nip.io` testing overlay (`externalTrafficPolicy: Cluster`, lighter dev resource requests, HSTS omitted).
+| Overlay | Best For | Inbound Ports | TLS Certificates |
+| :--- | :--- | :--- | :--- |
+| `k8s/base/` *(default)* | Telegram-only + occasional `kubectl port-forward` | None | None |
+| **`k8s/overlays/tailscale/` *(recommended)*** | Private remote VPS access from phone & laptop over your tailnet | **None** (outbound WireGuard/DERP) | **Automatic Let's Encrypt** (`*.ts.net`) |
+| `k8s/overlays/gateway/` | Custom BYO domain with Envoy Gateway API v1 & HTTP security headers | `:80` / `:443` (private/Tailscale CIDRs) | `cert-manager` (DNS-01) or manual Secret |
+| `k8s/overlays/local-nipio/` | Local `k3d` / `k3s` testing on `opencode.127.0.0.1.nip.io` | Loopback `127.0.0.1:80/443` | `mkcert` or self-signed `openssl` |
 
-`telegram-bot` stays on outbound long polling and is **never** exposed through the Gateway.
+`telegram-bot` stays on outbound long polling and is **never** exposed through any overlay.
 
 ## Security Trade-Offs & Threat Model
 
 > [!WARNING]
-> Never expose HTTP Basic Auth (`OPENCODE_PASSWORD`) raw to `0.0.0.0/0` on the public internet.
+> Never expose HTTP Basic Auth (`OPENCODE_PASSWORD`) raw to `0.0.0.0/0` on the public internet—never enable Tailscale Funnel (`tailscale.com/funnel: "true"`) or open Envoy `clientCIDRs` to `0.0.0.0/0`.
 
 - **Telegram approval bypass:** Interactive `ask` approvals (`git push`, `rm -rf *`, GitHub PR/file mutations) can be approved directly by any authenticated client on `:4096`, and sessions created outside Telegram are not mapped to a Forum Topic.
 - **Blast radius:** Compromising `OPENCODE_PASSWORD` grants `/bin/bash` as UID `10001` with access to `/run/secrets/github_pat`, Copilot OAuth tokens, and cloned workspaces.
 - **Concurrent Web UI + Telegram:** OpenCode V2's `/api/event` uses an independent bounded queue per subscriber, so a slow browser tab will not stall `telegram-bot`. Because `opencode-server` is `replicas: 1`, use distinct sessions and Git worktrees when working from the Web UI/TUI alongside active Telegram topics.
+
+## Tailscale Kubernetes Operator (Recommended)
+
+`k8s/overlays/tailscale/` uses a standard `networking.k8s.io/v1` `Ingress` (`ingressClassName: tailscale`) paired with an additive `NetworkPolicy` scoped strictly to the Tailscale proxy pod (`tailscale` namespace, `opencode/opencode-tailscale` labels). It requires **no `servicelb`**, **no public firewall ports**, and **no custom CRDs**—the standalone L7 proxy runs in unprivileged userspace and persists both its Tailscale node identity and Let's Encrypt certificate inside a Kubernetes Secret.
+
+### 1. One-Time Tailscale Admin Prerequisites
+
+1. In the Tailscale Admin Console (**DNS**), enable **MagicDNS** and **HTTPS Certificates**.
+2. In your **Access Controls** policy (HuJSON), own `tag:opencode` via `tag:k8s-operator` and restrict `:443` to your user identity (narrow or replace any default allow-all rule, and **never** add `tag:opencode` to a `funnel` `nodeAttrs` entry):
+   ```jsonc
+   {
+     "tagOwners": {
+       "tag:k8s-operator": ["autogroup:admin"],
+       "tag:opencode": ["tag:k8s-operator"]
+     },
+     "grants": [
+       { "src": ["you@example.com"], "dst": ["tag:opencode"], "ip": ["tcp:443"] }
+     ]
+   }
+   ```
+3. Under **Settings → Trust credentials**, create an **OAuth client** tagged `tag:k8s-operator` with **`Devices > Core: Write`** and **`Keys > Auth Keys: Write`**.
+
+### 2. Install Operator, Apply Overlay & Verify
+
+Use `scripts/dev-tailscale.sh` (single source of truth for the pinned `TAILSCALE_OPERATOR_VERSION` Helm chart; pipes OAuth credentials via stdin so they never appear in `ps`):
+
+```bash
+export TAILSCALE_OAUTH_CLIENT_ID='<OAUTH_CLIENT_ID>'
+export TAILSCALE_OAUTH_CLIENT_SECRET='<OAUTH_CLIENT_SECRET>'
+
+./scripts/dev-tailscale.sh all
+OPENCODE_PASSWORD='<OPENCODE_PASSWORD>' ./scripts/dev-tailscale.sh verify
+```
+
+> [!NOTE]
+> Tailscale provisions the Let's Encrypt certificate lazily on the **first** HTTPS hit (~15–60s); `dev-tailscale.sh verify` retries automatically until ready. Subsequent proxy pod restarts reuse the persisted certificate without consuming Let's Encrypt quota—avoid repeatedly deleting and recreating the `Ingress` resource (Let's Encrypt allows 5 duplicate certs/week per hostname).
+
+### 3. Connect from Phone, Browser & CLI
+
+- **Browser Web UI:** Open `https://opencode.<your-tailnet>.ts.net` while connected to Tailscale (valid Let's Encrypt TLS—no custom CA needed).
+- **OpenCode CLI / TUI:**
+  ```bash
+  OPENCODE_PASSWORD='<OPENCODE_PASSWORD>' opencode --server https://opencode.<your-tailnet>.ts.net
+  ```
+- **Custom hostname via remote Kustomize base:** Patch `/spec/tls/0/hosts/0` on `Ingress/opencode-tailscale` (the `NetworkPolicy` matches the `Ingress` resource name, so renaming the MagicDNS host never breaks it).
+- **Trade-off vs. Envoy Gateway:** Tailscale Serve forwards SSE (`/api/event`) and WebSocket PTYs cleanly (preserving `Host`/`Origin` with no idle cutoffs; manual `curl` WS probes need `--http1.1`), but does not inject custom HTTP security headers (`X-Frame-Options`, `CSP`, `HSTS`) or per-IP connection limits. For local `k3d` tests behind corporate SSL-inspection proxies (e.g., Zscaler), outbound ACME/Tailscale calls may require bypassing SSL inspection or testing from a non-inspected VPS.
+
+## Envoy Gateway API (BYO Domain)
 
 ### Included Envoy Policies (`k8s/overlays/gateway/policies.yaml`)
 

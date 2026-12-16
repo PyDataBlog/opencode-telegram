@@ -28,7 +28,7 @@ Every coding task follows a 1-to-1 mapping: **1 Telegram Forum Topic = 1 Task = 
 
 ## Security Boundaries
 
-- **Zero exposed inbound ports by default:** `telegram-bot` connects outbound to `api.telegram.org` via long polling. `k8s/base/networkpolicy.yaml` isolates `opencode-server:4096` strictly to `telegram-bot`, sets `ingress: []` on `telegram-bot`, and blocks RFC1918, CGNAT/Tailscale (`100.64.0.0/10`), and cloud metadata (`169.254.0.0/16`) egress on both pods.
+- **Zero exposed inbound ports by default:** `telegram-bot` connects outbound to `api.telegram.org` via long polling. `k8s/base/networkpolicy.yaml` isolates `opencode-server:4096` strictly to `telegram-bot`, sets `ingress: []` on `telegram-bot`, and blocks RFC1918, CGNAT/Tailscale (`100.64.0.0/10`), and cloud metadata (`169.254.0.0/16`) egress on both pods. Opt-in `k8s/overlays/tailscale/` adds an ingress-only `NetworkPolicy` scoped strictly to the Tailscale proxy pod while keeping the `100.64.0.0/10` egress block intact so a compromised agent cannot pivot onto other tailnet devices.
 - **Dual Telegram identity gate:** The bot's first middleware verifies both `ALLOWED_TELEGRAM_USER_ID` and `ALLOWED_TELEGRAM_CHAT_ID`.
 - **Managed OpenCode policies (`k8s/base/config/etc-opencode.jsonc`, mounted read-only at `/etc/opencode` via Kustomize `configMapGenerator`):**
   - Restricts model providers to `github-copilot` and MCP servers to `github` (`oauth: false` with `{file:/run/secrets/github_pat}`).

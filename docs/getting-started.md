@@ -18,7 +18,7 @@ EOF
 sudo sysctl --system
 ```
 
-For the default zero-exposed-ports deployment, install native `k3s` without public ingress or LoadBalancer controllers (if you plan to use the optional Gateway API overlay, see [Ingress & Gateway API](./ingress.md) instead):
+For the default zero-exposed-ports deployment—and for the recommended **Tailscale** overlay—install native `k3s` without public ingress or LoadBalancer controllers (only the optional Envoy Gateway overlay requires `servicelb`; see [Remote Access & Ingress](./ingress.md)):
 
 ```bash
 curl -sfL https://get.k3s.io | sh -s - --disable traefik --disable servicelb
@@ -66,7 +66,7 @@ kubectl -n opencode rollout status deploy/opencode-server deploy/telegram-bot
 
 ### Customizing Without Cloning (Kustomize Remote Base)
 
-You can deploy and customize `opencode-telegram` from your own site directory without cloning this repository by referencing a pinned release tag as a remote Kustomize base (use `//k8s/overlays/gateway?ref=<TAG>` instead if opting into Envoy Gateway):
+You can deploy and customize `opencode-telegram` from your own site directory without cloning this repository by referencing a pinned release tag as a remote Kustomize base (use `//k8s/overlays/tailscale?ref=<TAG>` for Tailscale, or `//k8s/overlays/gateway?ref=<TAG>` for Envoy Gateway):
 
 ```yaml
 # kustomization.yaml
@@ -115,4 +115,4 @@ kubectl -n opencode port-forward svc/opencode-server 4096:4096
 OPENCODE_PASSWORD='<OPENCODE_PASSWORD>' opencode --server http://127.0.0.1:4096
 ```
 
-Next: [Operations & Commands](./operations.md) or [Optional Ingress & Gateway API](./ingress.md).
+Next: [Operations & Commands](./operations.md) or [Remote Access & Ingress](./ingress.md).

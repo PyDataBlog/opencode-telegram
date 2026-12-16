@@ -1,0 +1,23 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: opencode-tailscale
+  namespace: opencode
+  labels:
+    app.kubernetes.io/name: opencode-server
+    app.kubernetes.io/part-of: opencode-telegram
+  annotations:
+    # Isolates opencode-server from generic tag:k8s ACLs (must be owned by tag:k8s-operator).
+    # Never set tailscale.com/funnel: "true" or experimental-forward-cluster-traffic-via-ingress: "true".
+    tailscale.com/tags: "tag:opencode"
+spec:
+  ingressClassName: tailscale
+  tls:
+    - hosts:
+        # Single MagicDNS label -> https://opencode.<tailnet>.ts.net
+        - opencode
+  defaultBackend:
+    service:
+      name: opencode-server
+      port:
+        number: 4096

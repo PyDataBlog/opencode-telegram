@@ -26,7 +26,7 @@ export default defineConfig({
     sidebar: [
       { text: "Getting Started", link: "/getting-started" },
       { text: "Architecture & Security", link: "/architecture" },
-      { text: "Ingress & Gateway API", link: "/ingress" },
+      { text: "Remote Access & Ingress", link: "/ingress" },
       { text: "Operations & Commands", link: "/operations" },
       { text: "Contributing & CI", link: "/contributing" },
     ],

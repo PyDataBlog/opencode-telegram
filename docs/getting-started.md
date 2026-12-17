@@ -31,16 +31,27 @@ curl -sfL https://get.k3s.io | sh -s - --disable traefik --disable servicelb
 3. Create a private Telegram Supergroup containing only yourself and the bot, then enable **Topics**.
 4. Promote the bot to **Administrator** with **Manage Topics** (`can_manage_topics`) enabled.
 5. Keep your own **Remain Anonymous** admin toggle **OFF** so `ctx.from.id` matches your numeric user ID.
+6. Before deploying the bot, send any test message in the General topic and look up your numeric user ID and negative supergroup chat ID:
+   ```bash
+   curl -s "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/getUpdates" \
+     | jq '.result[-1].message | {user_id: .from.id, chat_id: .chat.id}'
+   ```
+   Confirm `chat_id` starts with `-100` and `user_id` is your personal numeric ID.
 
 > [!NOTE]
-> Both `ALLOWED_TELEGRAM_USER_ID` and `ALLOWED_TELEGRAM_CHAT_ID` are enforced by the bot's first middleware. Supergroup chat IDs are negative integers (for example, `-1001234567890`).
+> Both `ALLOWED_TELEGRAM_USER_ID` and `ALLOWED_TELEGRAM_CHAT_ID` are enforced by the bot's first middleware.
 
 ## 3. Secrets & Deploy
 
 > [!WARNING]
 > Never commit real Kubernetes `Secret` manifests, `.env` files, or PATs. Always create secrets out-of-band with zero trailing newlines.
 
-Use a **fine-grained GitHub PAT** scoped strictly to selected repositories with `Contents`, `Pull requests`, and `Issues` only (no `Workflows`, `Administration`, or repository deletion permissions):
+Create a **fine-grained GitHub PAT** at **GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens** scoped to **Only select repositories** with minimum permissions:
+- `Metadata`: Read-only *(auto-selected)*
+- `Contents`: **Read and write** *(Read-only if clone-only without pushes)*
+- `Pull requests`: **Read and write**
+- `Issues`: **Read and write**
+- Keep `Workflows`, `Administration`, and deletion permissions **off**. This single mounted PAT powers `git`, `gh`, and the remote GitHub MCP server.
 
 ```bash
 kubectl apply -f k8s/base/namespace.yaml
@@ -73,14 +84,10 @@ You can deploy and customize `opencode-telegram` from your own site directory wi
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
+# Release Please keeps base image tags in sync with each release tag.
+# Add an `images:` block only if overriding to a custom or `sha-*` tag.
 resources:
-  - https://github.com/PyDataBlog/opencode-telegram//k8s/base?ref=v0.1.3
-
-images:
-  - name: ghcr.io/pydatablog/opencode-telegram-server
-    newTag: v0.1.3
-  - name: ghcr.io/pydatablog/opencode-telegram-bot
-    newTag: v0.1.3
+  - https://github.com/PyDataBlog/opencode-telegram//k8s/base?ref=v0.1.6
 
 patches:
   # Example: scale down requests for a smaller VPS

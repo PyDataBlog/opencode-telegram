@@ -43,7 +43,7 @@ By default, `kubectl apply -k k8s/base` exposes **zero inbound ports**. If you a
 
 ### 2. Install Operator, Apply Overlay & Verify
 
-Use `scripts/dev-tailscale.sh` (single source of truth for the pinned `TAILSCALE_OPERATOR_VERSION` Helm chart; pipes OAuth credentials via stdin so they never appear in `ps`):
+Ensure `opencode-server-secrets` and `telegram-bot-secrets` already exist in namespace `opencode` (see [Getting Started](./getting-started.md)), then use `scripts/dev-tailscale.sh` (single source of truth for the pinned `TAILSCALE_OPERATOR_VERSION` Helm chart; pipes OAuth credentials via stdin so they never appear in `ps`):
 
 ```bash
 export TAILSCALE_OAUTH_CLIENT_ID='<OAUTH_CLIENT_ID>'
@@ -58,13 +58,30 @@ OPENCODE_PASSWORD='<OPENCODE_PASSWORD>' ./scripts/dev-tailscale.sh verify
 
 ### 3. Connect from Phone, Browser & CLI
 
-- **Browser Web UI:** Open `https://opencode.<your-tailnet>.ts.net` while connected to Tailscale (valid Let's Encrypt TLS—no custom CA needed).
+- **Browser Web UI:** Open `https://opencode.<your-tailnet>.ts.net` while connected to Tailscale (valid Let's Encrypt TLS—no custom CA needed; HTTP Basic Auth username `opencode`, password `OPENCODE_PASSWORD`).
 - **OpenCode CLI / TUI:**
   ```bash
   OPENCODE_PASSWORD='<OPENCODE_PASSWORD>' opencode --server https://opencode.<your-tailnet>.ts.net
   ```
 - **Custom hostname via remote Kustomize base:** Patch `/spec/tls/0/hosts/0` on `Ingress/opencode-tailscale` (the `NetworkPolicy` matches the `Ingress` resource name, so renaming the MagicDNS host never breaks it).
 - **Trade-off vs. Envoy Gateway:** Tailscale Serve forwards SSE (`/api/event`) and WebSocket PTYs cleanly (preserving `Host`/`Origin` with no idle cutoffs; manual `curl` WS probes need `--http1.1`), but does not inject custom HTTP security headers (`X-Frame-Options`, `CSP`, `HSTS`) or per-IP connection limits. For local `k3d` tests behind corporate SSL-inspection proxies (e.g., Zscaler), outbound ACME/Tailscale calls may require bypassing SSL inspection or testing from a non-inspected VPS.
+
+### 4. Local `k3d` Testing (Including macOS Apple Silicon)
+
+- **Apple Silicon (`arm64`):** Published images are `linux/amd64`; run `k3d` on **OrbStack** (or Docker Desktop with Rosetta 2 x86_64 emulation) with at least 6–8 GiB RAM allocated (since `k8s/overlays/tailscale/` inherits `k8s/base/`'s `2 CPU / 4Gi` requests, or patch requests down in a local overlay).
+- **Zero-port cluster creation:**
+  ```bash
+  k3d cluster create opencode \
+    --agents 0 \
+    --k3s-arg "--disable=traefik@server:0" \
+    --k3s-arg "--disable=servicelb@server:0"
+  ```
+- **Verify `NetworkPolicy` isolation:** Confirm both that an arbitrary pod in `default` cannot reach `opencode-server:4096` and that `opencode-server` cannot pivot onto tailnet peers (`100.64.0.0/10`):
+  ```bash
+  kubectl run netpol-test --rm -it --image=busybox:1.37-musl --restart=Never -- \
+    wget -T 3 -qO- http://opencode-server.opencode.svc.cluster.local:4096/api/info
+  ```
+- **Clean teardown:** Delete the `Ingress` first so the operator deregisters the node before destroying the cluster (`kubectl -n opencode delete ingress opencode-tailscale`, wait for the proxy pod to exit, then `k3d cluster delete opencode`). If any orphaned `opencode` machine remains, remove it in **Tailscale Admin → Machines**.
 
 ## Envoy Gateway API (BYO Domain)
 
@@ -117,7 +134,7 @@ k3d cluster create opencode \
 
 **2. Bootstrap Envoy Gateway, local TLS (`mkcert` preferred, `openssl` fallback) & overlay:**
 
-Install [`mkcert`](https://github.com/FiloSottile/mkcert) and run `mkcert -install` once so both browsers (`https://` + `wss://` PTY) and the OpenCode CLI trust the local certificate cleanly, then run:
+Ensure `opencode-server-secrets` and `telegram-bot-secrets` exist in namespace `opencode` (see [Getting Started](./getting-started.md)). Install [`mkcert`](https://github.com/FiloSottile/mkcert) and run `mkcert -install` once so both browsers (`https://` + `wss://` PTY) and the OpenCode CLI trust the local certificate cleanly, then run:
 
 ```bash
 ./scripts/dev-gateway.sh all

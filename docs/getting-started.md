@@ -1,8 +1,17 @@
 # Getting Started
 
-`opencode-telegram` targets single-node Kubernetes (`k3s`, `microk8s`, or `k3d`) on `linux/amd64`.
+`opencode-telegram` runs on single-node Kubernetes (`k3s`, `microk8s`, or `k3d`) using `linux/amd64` images.
 
-## 1. Host Prerequisites & `k3s`
+## 1. Clone & Set Up Kubernetes
+
+Install the required local CLIs (`git`, `kubectl`, `helm`, `openssl`, `curl`, `jq`) and clone the repository:
+
+```bash
+git clone https://github.com/PyDataBlog/opencode-telegram.git
+cd opencode-telegram
+```
+
+### Option A — Linux VPS (`k3s`, recommended for always-on hosting)
 
 Verify CPU `avx`/`avx2` support (required by Bun and OpenCode V2 on `linux/amd64`) and raise host `inotify` limits for multi-worktree builds:
 
@@ -18,10 +27,25 @@ EOF
 sudo sysctl --system
 ```
 
-For the default zero-exposed-ports deployment—and for the recommended **Tailscale** overlay—install native `k3s` without public ingress or LoadBalancer controllers (only the optional Envoy Gateway overlay requires `servicelb`; see [Remote Access & Ingress](./ingress.md)):
+Install native `k3s` without public ingress or LoadBalancer controllers (works for both `k8s/base` and the recommended **Tailscale** overlay; only Envoy Gateway needs `servicelb`—see [Remote Access & Ingress](./ingress.md)):
 
 ```bash
 curl -sfL https://get.k3s.io | sh -s - --disable traefik --disable servicelb
+# Make kubeconfig readable by your shell user for kubectl and helm:
+mkdir -p ~/.kube && sudo cp /etc/rancher/k3s/k3s.yaml ~/.kube/config && sudo chown "$(id -u):$(id -g)" ~/.kube/config
+```
+
+### Option B — macOS or Linux PC (`k3d`, local testing)
+
+Requires Docker (or **OrbStack** on macOS—on Apple Silicon `arm64`, enable Rosetta 2 x86_64 emulation and allocate at least 6–8 GiB RAM so `opencode-server`'s `2 CPU / 4Gi` requests schedule cleanly) and [`k3d`](https://k3d.io/):
+
+```bash
+k3d cluster create opencode \
+  --agents 0 \
+  --k3s-arg "--disable=traefik@server:0" \
+  --k3s-arg "--disable=servicelb@server:0"
+
+kubectl config current-context   # confirm: k3d-opencode (avoid deploying to another cluster)
 ```
 
 ## 2. Telegram Supergroup Setup
@@ -31,16 +55,27 @@ curl -sfL https://get.k3s.io | sh -s - --disable traefik --disable servicelb
 3. Create a private Telegram Supergroup containing only yourself and the bot, then enable **Topics**.
 4. Promote the bot to **Administrator** with **Manage Topics** (`can_manage_topics`) enabled.
 5. Keep your own **Remain Anonymous** admin toggle **OFF** so `ctx.from.id` matches your numeric user ID.
+6. Before deploying the bot, send any test message in the General topic and look up your numeric user ID and negative supergroup chat ID:
+   ```bash
+   curl -s "https://api.telegram.org/bot<TELEGRAM_BOT_TOKEN>/getUpdates" \
+     | jq '.result[-1].message | {user_id: .from.id, chat_id: .chat.id}'
+   ```
+   Confirm `chat_id` starts with `-100` and `user_id` is your personal numeric ID.
 
 > [!NOTE]
-> Both `ALLOWED_TELEGRAM_USER_ID` and `ALLOWED_TELEGRAM_CHAT_ID` are enforced by the bot's first middleware. Supergroup chat IDs are negative integers (for example, `-1001234567890`).
+> Both `ALLOWED_TELEGRAM_USER_ID` and `ALLOWED_TELEGRAM_CHAT_ID` are enforced by the bot's first middleware.
 
 ## 3. Secrets & Deploy
 
 > [!WARNING]
 > Never commit real Kubernetes `Secret` manifests, `.env` files, or PATs. Always create secrets out-of-band with zero trailing newlines.
 
-Use a **fine-grained GitHub PAT** scoped strictly to selected repositories with `Contents`, `Pull requests`, and `Issues` only (no `Workflows`, `Administration`, or repository deletion permissions):
+Create a **fine-grained GitHub PAT** at **GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens** scoped to **Only select repositories** with minimum permissions:
+- `Metadata`: Read-only *(auto-selected)*
+- `Contents`: **Read and write** *(Read-only if clone-only without pushes)*
+- `Pull requests`: **Read and write**
+- `Issues`: **Read and write**
+- Keep `Workflows`, `Administration`, and deletion permissions **off**. This single mounted PAT powers `git`, `gh`, and the remote GitHub MCP server.
 
 ```bash
 kubectl apply -f k8s/base/namespace.yaml
@@ -57,6 +92,8 @@ kubectl -n opencode create secret generic telegram-bot-secrets \
   --from-literal=allowed_telegram_user_id='<YOUR_NUMERIC_USER_ID>' \
   --from-literal=allowed_telegram_chat_id='<SUPERGROUP_NEGATIVE_CHAT_ID>'
 
+# Deploy Telegram-only zero-ingress base (or skip to Tailscale in Remote Access & Ingress
+# to enable Telegram + private Web UI/CLI over https://opencode.<tailnet>.ts.net right away):
 kubectl apply -k k8s/base
 kubectl -n opencode rollout status deploy/opencode-server deploy/telegram-bot
 ```
@@ -73,14 +110,10 @@ You can deploy and customize `opencode-telegram` from your own site directory wi
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
+# Release Please keeps base image tags in sync with each release tag.
+# Add an `images:` block only if overriding to a custom or `sha-*` tag.
 resources:
-  - https://github.com/PyDataBlog/opencode-telegram//k8s/base?ref=v0.1.3
-
-images:
-  - name: ghcr.io/pydatablog/opencode-telegram-server
-    newTag: v0.1.3
-  - name: ghcr.io/pydatablog/opencode-telegram-bot
-    newTag: v0.1.3
+  - https://github.com/PyDataBlog/opencode-telegram//k8s/base?ref=v0.1.6
 
 patches:
   # Example: scale down requests for a smaller VPS
@@ -114,5 +147,14 @@ For occasional laptop Web UI / TUI access without exposing an ingress:
 kubectl -n opencode port-forward svc/opencode-server 4096:4096
 OPENCODE_PASSWORD='<OPENCODE_PASSWORD>' opencode --server http://127.0.0.1:4096
 ```
+
+## 5. Run Your First Task
+
+In your Telegram supergroup:
+
+1. In the **General** topic, run `/clone <owner/repo>` to clone a repository into `/workspaces`.
+2. Run `/task <repo> hello` to open a dedicated Forum Topic backed by an isolated Git worktree and OpenCode session.
+3. Inside the new topic, send a prompt (for example, `Summarize this repository`) and verify streaming replies, `/diff`, or interactive approval buttons.
+4. Run `/done` when finished to archive the session, remove the worktree, and close the topic.
 
 Next: [Operations & Commands](./operations.md) or [Remote Access & Ingress](./ingress.md).

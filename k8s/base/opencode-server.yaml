@@ -31,7 +31,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: fix-pvc-perms
-          image: busybox:1.37-musl
+          image: busybox:1.38-musl
           command:
             - /bin/sh
             - -eu

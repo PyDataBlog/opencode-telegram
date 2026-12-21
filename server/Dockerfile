@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1.7
 
 # --- Parallel extractor stages (explicit version tags for Dependabot) ---
-FROM ghcr.io/astral-sh/uv:0.13.15 AS uv
-FROM ghcr.io/astral-sh/ruff:0.17.7 AS ruff
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv
+FROM ghcr.io/astral-sh/ruff:0.17.8 AS ruff
 FROM golang:1.27.5-bookworm AS go
 
 FROM rust:1.100.1-slim-bookworm AS rust

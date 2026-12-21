@@ -10,13 +10,13 @@
     "build": "bun build src/index.ts --compile --minify --sourcemap --target=bun-linux-x64 --outfile=dist/telegram-bot"
   },
   "dependencies": {
-    "@opencode/client": "2.5.1",
+    "@opencode/client": "2.6.3",
     "grammy": "1.48.0",
     "marked": "18.4.2"
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
     "jsonc-parser": "3.3.1",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   }
 }
